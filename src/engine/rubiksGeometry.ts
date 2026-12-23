@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { StudioBackdrop } from '../types/studio';
+import { createSeededRng } from './seededRandom';
 
 /** Shared physical dimensions matching the 4 reference MP4 videos */
 export const GRID_SIZE = 5; // 5x5 cubes = 25 cubes
@@ -153,7 +154,7 @@ export function loadImageElement(url: string): Promise<HTMLImageElement> {
 export interface SharedCubeResources {
   cubieGeo: THREE.BufferGeometry;
   stickerGeo: THREE.BufferGeometry;
-  plasticMat: THREE.MeshStandardMaterial;
+  plasticMat: THREE.MeshPhysicalMaterial;
   sideMats: {
     red: THREE.MeshPhysicalMaterial;
     orange: THREE.MeshPhysicalMaterial;
@@ -165,14 +166,26 @@ export interface SharedCubeResources {
   dispose: () => void;
 }
 
+const SIDE_COLOR_KEYS: Array<keyof SharedCubeResources['sideMats']> = [
+  'red',
+  'white',
+  'yellow',
+  'blue',
+  'green',
+];
+
 export function createSharedCubeResources(): SharedCubeResources {
   const cubieGeo = new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 3, 0.042);
   const stickerGeo = createStickerGeometry();
 
-  const plasticMat = new THREE.MeshStandardMaterial({
+  // Slightly glossy dark-black ABS speedcube body
+  const plasticMat = new THREE.MeshPhysicalMaterial({
     color: SPEEDCUBE_COLORS.plastic,
-    roughness: 0.68,
-    metalness: 0.06,
+    roughness: 0.34,
+    metalness: 0.08,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.24,
+    reflectivity: 0.6,
   });
 
   const makeStickerMat = (hex: string) =>
@@ -224,12 +237,30 @@ export function buildRubiksCube(
   cubeCol: number,
   baseCanvas: HTMLCanvasElement,
   maxAnisotropy: number,
-  castShadow: boolean
+  castShadow: boolean,
+  colorSeed = 1337
 ): RubiksCubeInstance {
   const group = new THREE.Group();
   const cubies: THREE.Group[] = [];
   const localMaterials: THREE.Material[] = [];
   const localTextures: THREE.Texture[] = [];
+
+  // Deterministic per-cube random permutation of the 5 non-image side colors
+  const rng = createSeededRng(
+    ((colorSeed >>> 0) ^ Math.imul(cubeRow + 11, 73856093) ^ Math.imul(cubeCol + 23, 19349663)) >>> 0
+  );
+  const shuffled = [...SIDE_COLOR_KEYS];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const faceColors = {
+    bottom: shuffled[0],
+    front: shuffled[1],
+    back: shuffled[2],
+    right: shuffled[3],
+    left: shuffled[4],
+  };
 
   const stickerOffset = CUBIE_SIZE / 2 - 0.0005;
 
@@ -272,41 +303,41 @@ export function buildRubiksCube(
           cubieGroup.add(tile);
         }
 
-        // Bottom face (-Y): green
+        // Bottom face (-Y): randomized per cube
         if (y === -1) {
-          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats.green);
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.bottom]);
           tile.position.set(0, -stickerOffset, 0);
           tile.rotation.x = Math.PI;
           cubieGroup.add(tile);
         }
 
-        // Front face (+Z, facing camera): red
+        // Front face (+Z, facing camera): randomized per cube
         if (z === 1) {
-          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats.red);
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.front]);
           tile.position.set(0, 0, stickerOffset);
           tile.rotation.x = Math.PI / 2;
           cubieGroup.add(tile);
         }
 
-        // Back face (-Z): blue
+        // Back face (-Z): randomized per cube
         if (z === -1) {
-          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats.blue);
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.back]);
           tile.position.set(0, 0, -stickerOffset);
           tile.rotation.x = -Math.PI / 2;
           cubieGroup.add(tile);
         }
 
-        // Right face (+X): white
+        // Right face (+X): randomized per cube
         if (x === 1) {
-          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats.white);
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.right]);
           tile.position.set(stickerOffset, 0, 0);
           tile.rotation.z = -Math.PI / 2;
           cubieGroup.add(tile);
         }
 
-        // Left face (-X): yellow
+        // Left face (-X): randomized per cube
         if (x === -1) {
-          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats.yellow);
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.left]);
           tile.position.set(-stickerOffset, 0, 0);
           tile.rotation.z = Math.PI / 2;
           cubieGroup.add(tile);
@@ -547,73 +578,100 @@ export function createBackdropTexture(backdrop: StudioBackdrop): THREE.CanvasTex
 }
 
 /**
- * Builds a single continuous curved cyclorama geometry:
- * Wide flat floor under the tray extending far back, curving seamlessly upward into a tall studio wall.
+ * Builds a single continuous curved cyclorama geometry with an exact cutout hole
+ * directly underneath the tray interior so opening the trapdoor reveals the open void.
  */
 function createCurvedCycloramaGeometry(): THREE.BufferGeometry {
-  const width = 64;
+  const halfWidth = 32;
   const floorFrontZ = 24;
   const curveStartZ = -7.5;
   const curveRadius = 11.0;
   const curveSegs = 28;
   const wallTopY = 34;
 
-  // Profile points in YZ ordered from foreground floor (v=0) -> curve -> upper wall (v=1)
-  const profile: Array<[number, number]> = [];
-  const floorSegs = 12;
-  for (let i = 0; i <= floorSegs; i++) {
-    const t = i / floorSegs;
-    const z = floorFrontZ + (curveStartZ - floorFrontZ) * t;
-    profile.push([0, z]);
-  }
+  // Exact rectangular void cutout matching the tray interior (hidden safely under the 0.09 walls)
+  const holeHalf = TRAY_INNER_SPAN / 2 + 0.015;
+
+  // Build curve + vertical back wall profile from curveStartZ upward
+  const coveProfile: Array<[number, number]> = [[0, curveStartZ]];
   const centerY = curveRadius;
   const centerZ = curveStartZ;
   for (let i = 1; i <= curveSegs; i++) {
-    const a = (i / curveSegs) * (Math.PI / 2); // 0 -> 90 deg upward
+    const a = (i / curveSegs) * (Math.PI / 2);
     const y = centerY - Math.cos(a) * curveRadius;
     const z = centerZ - Math.sin(a) * curveRadius;
-    profile.push([y, z]);
+    coveProfile.push([y, z]);
   }
   const wallZ = centerZ - curveRadius;
-  const wallStartY = centerY;
   const wallSegs = 8;
   for (let i = 1; i <= wallSegs; i++) {
     const t = i / wallSegs;
-    const y = wallStartY + (wallTopY - wallStartY) * t;
-    profile.push([y, wallZ]);
+    const y = centerY + (wallTopY - centerY) * t;
+    coveProfile.push([y, wallZ]);
   }
 
-  // Arc-length normalized V coordinates for seamless continuous gradient
-  const arcLengths: number[] = [0];
-  let totalLen = 0;
-  for (let i = 1; i < profile.length; i++) {
-    const dy = profile[i][0] - profile[i - 1][0];
-    const dz = profile[i][1] - profile[i - 1][1];
+  // Arc-length along flat floor + curved cove + back wall for seamless gradient V mapping
+  const floorLen = floorFrontZ - curveStartZ;
+  const coveArc: number[] = [floorLen];
+  let totalLen = floorLen;
+  for (let i = 1; i < coveProfile.length; i++) {
+    const dy = coveProfile[i][0] - coveProfile[i - 1][0];
+    const dz = coveProfile[i][1] - coveProfile[i - 1][1];
     totalLen += Math.hypot(dy, dz);
-    arcLengths.push(totalLen);
+    coveArc.push(totalLen);
   }
 
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  for (let i = 0; i < profile.length; i++) {
-    const [y, z] = profile[i];
-    const v = totalLen > 0 ? arcLengths[i] / totalLen : 0;
-    // Left vertex
-    positions.push(-width / 2, y, z);
-    uvs.push(0, 1 - v);
-    // Right vertex
-    positions.push(width / 2, y, z);
-    uvs.push(1, 1 - v);
-  }
+  const uvVAtZ = (z: number) => 1 - (floorFrontZ - z) / totalLen;
 
-  for (let i = 0; i < profile.length - 1; i++) {
-    const a = i * 2;
-    const b = i * 2 + 1;
-    const c = (i + 1) * 2;
-    const d = (i + 1) * 2 + 1;
-    // Facing +Y (upward on floor) and +Z (forward on wall)
+  // Flat floor panel helper (faces +Y)
+  const pushFloorQuad = (x0: number, x1: number, zFront: number, zBack: number) => {
+    const base = positions.length / 3;
+    const u0 = (x0 + halfWidth) / (halfWidth * 2);
+    const u1 = (x1 + halfWidth) / (halfWidth * 2);
+    const vF = uvVAtZ(zFront);
+    const vB = uvVAtZ(zBack);
+
+    positions.push(
+      x0, 0, zFront,
+      x1, 0, zFront,
+      x0, 0, zBack,
+      x1, 0, zBack
+    );
+    uvs.push(
+      u0, vF,
+      u1, vF,
+      u0, vB,
+      u1, vB
+    );
+    indices.push(base, base + 1, base + 3);
+    indices.push(base, base + 3, base + 2);
+  };
+
+  // 4-piece flat floor framing the exact open cutout under the tray interior
+  pushFloorQuad(-halfWidth, halfWidth, floorFrontZ, holeHalf);    // Front apron
+  pushFloorQuad(-halfWidth, halfWidth, -holeHalf, curveStartZ);   // Back apron
+  pushFloorQuad(-halfWidth, -holeHalf, holeHalf, -holeHalf);      // Left wing
+  pushFloorQuad(holeHalf, halfWidth, holeHalf, -holeHalf);        // Right wing
+
+  // Curved cove + tall back wall
+  const coveBase = positions.length / 3;
+  for (let i = 0; i < coveProfile.length; i++) {
+    const [y, z] = coveProfile[i];
+    const v = 1 - coveArc[i] / totalLen;
+    positions.push(-halfWidth, y, z);
+    uvs.push(0, v);
+    positions.push(halfWidth, y, z);
+    uvs.push(1, v);
+  }
+  for (let i = 0; i < coveProfile.length - 1; i++) {
+    const a = coveBase + i * 2;
+    const b = coveBase + i * 2 + 1;
+    const c = coveBase + (i + 1) * 2;
+    const d = coveBase + (i + 1) * 2 + 1;
     indices.push(a, b, d);
     indices.push(a, d, c);
   }
@@ -632,11 +690,10 @@ const GLOSSY_FLOOR_REFLECTOR_SHADER = {
     color: { value: null },
     tDiffuse: { value: null },
     textureMatrix: { value: null },
-    uCornerOffset: { value: TRAY_INNER_SPAN / 2 - TRAY_INNER_RADIUS },
-    uOuterRadius: { value: TRAY_OUTER_RADIUS },
+    uHalfOuter: { value: TRAY_OUTER_SPAN / 2 },
     uStrength: { value: 0.62 },
-    uFadeDist: { value: 1.55 },
-    uBlur: { value: 0.0032 },
+    uFadeDist: { value: 1.25 },
+    uBlur: { value: 0.0046 },
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
@@ -653,42 +710,36 @@ const GLOSSY_FLOOR_REFLECTOR_SHADER = {
   fragmentShader: /* glsl */ `
     uniform vec3 color;
     uniform sampler2D tDiffuse;
-    uniform float uCornerOffset;
-    uniform float uOuterRadius;
+    uniform float uHalfOuter;
     uniform float uStrength;
     uniform float uFadeDist;
     uniform float uBlur;
     varying vec4 vUv;
     varying vec3 vWorldPos;
 
-    float sdRoundedBox(vec2 p, vec2 b, float r) {
-      vec2 q = abs(p) - b;
-      return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-    }
-
     void main() {
-      float d = sdRoundedBox(vWorldPos.xz, vec2(uCornerOffset), uOuterRadius);
-      // Clip strictly inside the tray footprint so interior floor/trapdoor stays clean
-      if (d < -0.02) discard;
+      // Strictly ONLY in front of the tray (+Z) and within tray width — zero left, right, or back halo
+      float dz = vWorldPos.z - uHalfOuter;
+      if (dz < -0.015) discard;
 
-      float dPos = max(d, 0.0);
-      float distFade = exp(-dPos * 1.15) * (1.0 - smoothstep(uFadeDist * 0.72, uFadeDist, dPos));
-      float alpha = clamp(uStrength * distFade, 0.0, 0.88);
+      float xMask = 1.0 - smoothstep(uHalfOuter - 0.04, uHalfOuter + 0.015, abs(vWorldPos.x));
+      if (xMask < 0.004) discard;
+
+      float dzPos = max(dz, 0.0);
+      float distFade = exp(-dzPos * 1.1) * (1.0 - smoothstep(uFadeDist * 0.56, uFadeDist, dzPos));
+      float alpha = clamp(uStrength * xMask * distFade, 0.0, 0.88);
       if (alpha < 0.004) discard;
 
       vec2 projUv = vUv.xy / max(vUv.w, 0.0001);
-      float spread = uBlur * (0.22 + min(dPos, 1.0) * 1.05);
+      float spread = uBlur * (0.28 + min(dzPos, 1.0) * 1.0);
 
-      vec3 refl = texture2D(tDiffuse, projUv).rgb * 0.36;
-      refl += texture2D(tDiffuse, projUv + vec2( spread,  0.0)).rgb * 0.16;
-      refl += texture2D(tDiffuse, projUv + vec2(-spread,  0.0)).rgb * 0.16;
-      refl += texture2D(tDiffuse, projUv + vec2( 0.0,  spread * 1.35)).rgb * 0.16;
-      refl += texture2D(tDiffuse, projUv + vec2( 0.0, -spread * 1.35)).rgb * 0.16;
+      vec3 refl = texture2D(tDiffuse, projUv).rgb * 0.30;
+      refl += texture2D(tDiffuse, projUv + vec2( spread,  0.0)).rgb * 0.175;
+      refl += texture2D(tDiffuse, projUv + vec2(-spread,  0.0)).rgb * 0.175;
+      refl += texture2D(tDiffuse, projUv + vec2( 0.0,  spread * 1.45)).rgb * 0.175;
+      refl += texture2D(tDiffuse, projUv + vec2( 0.0, -spread * 1.45)).rgb * 0.175;
 
-      // Natural subtle crevice reflection right along the flush contact seam (not a scattered shadow)
-      float seamTight = mix(0.86, 1.0, smoothstep(0.0, 0.07, dPos));
-      vec3 finalRgb = refl * color * seamTight;
-
+      vec3 finalRgb = refl * color;
       gl_FragColor = vec4(finalRgb, alpha);
 
       #include <tonemapping_fragment>
@@ -697,7 +748,7 @@ const GLOSSY_FLOOR_REFLECTOR_SHADER = {
   `,
 };
 
-/** Builds a seamless glossy curved studio cyclorama with a real planar mirror reflection on the floor */
+/** Builds a seamless glossy curved studio cyclorama with a cut-out trapdoor hole and front-only mirror reflection */
 export function buildStudioEnvironment(
   backdrop: StudioBackdrop,
   options?: { reflectorSize?: number }
@@ -715,20 +766,20 @@ export function buildStudioEnvironment(
   const cycGeo = createCurvedCycloramaGeometry();
   const cycMat = new THREE.MeshStandardMaterial({
     map: bgTex,
-    roughness: backdrop.reflectiveFloor ? 0.18 : 0.36,
-    metalness: backdrop.reflectiveFloor ? 0.22 : 0.08,
+    roughness: backdrop.reflectiveFloor ? 0.14 : 0.24,
+    metalness: backdrop.reflectiveFloor ? 0.24 : 0.1,
     side: THREE.DoubleSide,
   });
 
   const floorMesh = new THREE.Mesh(cycGeo, cycMat);
-  // Zero scattered floor shadow — tray grounds via its crisp real mirror reflection
+  // Zero scattered floor shadow — tray grounds via its crisp front-only mirror reflection
   floorMesh.receiveShadow = false;
   group.add(floorMesh);
 
-  // Real planar glossy mirror reflection seated flush on y = 0 directly around & in front of the tray
+  // Real planar glossy mirror reflection strictly in front of the tray (+Z)
   const reflSize = options?.reflectorSize ?? 512;
   const reflGeo = new THREE.PlaneGeometry(12, 12);
-  const baseStrength = backdrop.reflectiveFloor ? 0.72 : 0.58;
+  const baseStrength = backdrop.reflectiveFloor ? 0.78 : 0.64;
   const reflector = new Reflector(reflGeo, {
     clipBias: 0.002,
     textureWidth: reflSize,
@@ -758,10 +809,10 @@ export function buildStudioEnvironment(
     const oldTex = bgTex;
     bgTex = createBackdropTexture(next);
     cycMat.map = bgTex;
-    cycMat.roughness = next.reflectiveFloor ? 0.18 : 0.36;
-    cycMat.metalness = next.reflectiveFloor ? 0.22 : 0.08;
+    cycMat.roughness = next.reflectiveFloor ? 0.14 : 0.24;
+    cycMat.metalness = next.reflectiveFloor ? 0.24 : 0.1;
     cycMat.needsUpdate = true;
-    reflMat.uniforms.uStrength.value = next.reflectiveFloor ? 0.72 : 0.58;
+    reflMat.uniforms.uStrength.value = next.reflectiveFloor ? 0.78 : 0.64;
     oldTex.dispose();
   };
 

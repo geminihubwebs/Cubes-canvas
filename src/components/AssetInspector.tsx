@@ -15,6 +15,8 @@ import type { StudioBackdrop } from '../types/studio';
 
 interface AssetInspectorProps {
   assetKind: 'mosaic' | 'tray' | 'studio';
+  trapdoor?: number;
+  onTrapdoorChange?: (value: number) => void;
 }
 
 const STUDIO_PRESETS: StudioBackdrop[] = [
@@ -24,11 +26,21 @@ const STUDIO_PRESETS: StudioBackdrop[] = [
   { name: 'Studio White', topHex: '#B8C0CA', bottomHex: '#D8DEE6', reflectiveFloor: false },
 ];
 
-export function AssetInspector({ assetKind }: AssetInspectorProps) {
+export function AssetInspector({
+  assetKind,
+  trapdoor: controlledTrapdoor,
+  onTrapdoorChange,
+}: AssetInspectorProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [explode, setExplode] = useState(0);
-  const [trapdoor, setTrapdoor] = useState(0.35);
+  const [localTrapdoor, setLocalTrapdoor] = useState(0.35);
   const [presetIdx, setPresetIdx] = useState(1);
+
+  const trapdoor = controlledTrapdoor ?? localTrapdoor;
+  const setTrapdoor = (val: number) => {
+    setLocalTrapdoor(val);
+    onTrapdoorChange?.(val);
+  };
 
   const explodeRef = useRef(explode);
   const trapdoorRef = useRef(trapdoor);
@@ -51,7 +63,7 @@ export function AssetInspector({ assetKind }: AssetInspectorProps) {
     let rafId = 0;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(assetKind === 'studio' ? presetRef.current.topHex : '#0D1321');
+    scene.background = new THREE.Color(assetKind === 'studio' ? '#04060A' : '#0D1321');
 
     const w = el.clientWidth || 340;
     const h = el.clientHeight || 260;
@@ -107,7 +119,7 @@ export function AssetInspector({ assetKind }: AssetInspectorProps) {
       loadImageElement('/mockups/minions.jpg').then((img) => {
         if (cancelled) return;
         const canvas = drawCoverSquareCanvas(img, 480);
-        cubeObj = buildRubiksCube(shared, 2, 2, canvas, 4, false);
+        cubeObj = buildRubiksCube(shared, 2, 2, canvas, 4, false, 40821);
         // Scale down slightly to inspect center single 3x3x3 cube anatomy clearly
         cubeObj.group.scale.setScalar(1.0);
         cubeObj.cubies.forEach((c) => basePositions.push(c.position.clone()));
@@ -150,8 +162,9 @@ export function AssetInspector({ assetKind }: AssetInspectorProps) {
 
       const applyUpdates = () => {
         const p = presetRef.current;
-        scene.background = new THREE.Color(p.topHex);
+        scene.background = new THREE.Color('#04060A');
         env.updateBackdrop(p);
+        tray.setTrapdoorOpen(trapdoorRef.current);
       };
       applyUpdates();
       updateSceneRef.current = applyUpdates;
@@ -240,25 +253,43 @@ export function AssetInspector({ assetKind }: AssetInspectorProps) {
       )}
 
       {assetKind === 'studio' && (
-        <div className="flex flex-wrap gap-2 px-1">
-          {STUDIO_PRESETS.map((p, idx) => (
-            <button
-              key={p.name}
-              type="button"
-              onClick={() => setPresetIdx(idx)}
-              className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                presetIdx === idx
-                  ? 'bg-[#2563EB] text-white'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              <span
-                className="h-3 w-3 rounded-full border border-white/25"
-                style={{ background: `linear-gradient(135deg, ${p.topHex}, ${p.bottomHex})` }}
-              />
-              {p.name}
-            </button>
-          ))}
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2 px-1">
+            {STUDIO_PRESETS.map((p, idx) => (
+              <button
+                key={p.name}
+                type="button"
+                onClick={() => setPresetIdx(idx)}
+                className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  presetIdx === idx
+                    ? 'bg-[#2563EB] text-white'
+                    : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                <span
+                  className="h-3 w-3 rounded-full border border-white/25"
+                  style={{ background: `linear-gradient(135deg, ${p.topHex}, ${p.bottomHex})` }}
+                />
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-3 px-1">
+            <span className="text-xs font-medium text-slate-300 whitespace-nowrap">Trapdoor Flaps</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={trapdoor}
+              onChange={(e) => setTrapdoor(parseFloat(e.target.value))}
+              className="studio-slider flex-1"
+              aria-label="Open or close trapdoor over studio floor void"
+            />
+            <span className="w-10 text-right font-mono text-xs tabular-nums text-[#38BDF8]">
+              {Math.round(trapdoor * 100)}%
+            </span>
+          </div>
         </div>
       )}
     </div>

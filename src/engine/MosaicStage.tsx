@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { PlayableItem, QualityMode } from '../types/studio';
 import {
-  TRAY_INNER_SPAN,
   buildRubiksCube,
   buildStudioEnvironment,
   buildTrayBox,
@@ -114,7 +113,8 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     choreoRef.current = choreography;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(item.backdrop.topHex);
+    // Deep open void visible straight through the cut-out trapdoor hole in the studio floor
+    scene.background = new THREE.Color('#04060A');
 
     const width = container.clientWidth || 360;
     const height = container.clientHeight || 640;
@@ -197,24 +197,11 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     fillLight.position.set(4.5, 4.0, 6.5);
     scene.add(fillLight);
 
-    // Studio cyclorama backdrop & glossy mirror-reflective floor
+    // Studio cyclorama backdrop & glossy mirror-reflective floor with real cutout hole
     const studioEnv = buildStudioEnvironment(item.backdrop, {
       reflectorSize: forceFullQuality ? 768 : isSoftwareGl ? 384 : 512,
     });
     scene.add(studioEnv.group);
-
-    // Bright cutout plane just under the open tray interior (visible when Prism trapdoor opens!)
-    const holeGeo = new THREE.PlaneGeometry(TRAY_INNER_SPAN - 0.02, TRAY_INNER_SPAN - 0.02);
-    const holeMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(item.backdrop.topHex).lerp(new THREE.Color('#FFFFFF'), 0.25),
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    const holePlane = new THREE.Mesh(holeGeo, holeMat);
-    holePlane.rotation.x = -Math.PI / 2;
-    holePlane.position.y = 0.014;
-    scene.add(holePlane);
 
     // Smooth-beveled glossy charcoal-black tray box seated flush at y = 0
     const tray = buildTrayBox(allowShadows);
@@ -237,9 +224,8 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
       camera.updateProjectionMatrix();
 
       tray.setTrapdoorOpen(state.trapdoorOpen);
-      holeMat.opacity = state.floorCutoutOpacity;
-      const baseRefl = item.backdrop.reflectiveFloor ? 0.72 : 0.58;
-      studioEnv.setReflectionStrength(baseRefl * (1 - state.trapdoorOpen * 0.28));
+      const baseRefl = item.backdrop.reflectiveFloor ? 0.78 : 0.64;
+      studioEnv.setReflectionStrength(baseRefl * (1 - state.trapdoorOpen * 0.24));
 
       mosaicGroup.visible = state.mosaicVisible;
       mosaicGroup.scale.setScalar(state.mosaicScale);
@@ -300,7 +286,15 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
 
         for (let row = 0; row < 5; row++) {
           for (let col = 0; col < 5; col++) {
-            const cube = buildRubiksCube(shared, row, col, baseCanvas, maxAniso, allowShadows);
+            const cube = buildRubiksCube(
+              shared,
+              row,
+              col,
+              baseCanvas,
+              maxAniso,
+              allowShadows,
+              item.seed
+            );
             mosaicGroup.add(cube.group);
             cubes.push(cube);
           }
@@ -396,8 +390,6 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
       shared.dispose();
       tray.dispose();
       studioEnv.dispose();
-      holeGeo.dispose();
-      holeMat.dispose();
       envTex.dispose();
       renderer.dispose();
       rendererRef.current = null;

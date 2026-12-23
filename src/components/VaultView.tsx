@@ -195,6 +195,7 @@ export function VaultView({
 }: VaultViewProps) {
   // No template auto-plays or mounts running initially; user taps center of any card to play
   const [activeMountedId, setActiveMountedId] = useState<string | null>(null);
+  const [sharedTrapdoor, setSharedTrapdoor] = useState(0.35);
   const [openAssetDetails, setOpenAssetDetails] = useState<Record<string, boolean>>({
     mosaic: false,
     tray: false,
@@ -389,7 +390,11 @@ export function VaultView({
               </h2>
               <span className="font-mono text-xs text-[#38BDF8]">#181C20 · Dual trapdoor</span>
             </div>
-            <AssetInspector assetKind="tray" />
+            <AssetInspector
+              assetKind="tray"
+              trapdoor={sharedTrapdoor}
+              onTrapdoorChange={setSharedTrapdoor}
+            />
             <CollapsibleDetails
               open={openAssetDetails.tray}
               onToggle={() => toggleAssetDetail('tray')}
@@ -408,7 +413,11 @@ export function VaultView({
               </h2>
               <span className="font-mono text-xs text-[#38BDF8]">Matte &amp; Glossy</span>
             </div>
-            <AssetInspector assetKind="studio" />
+            <AssetInspector
+              assetKind="studio"
+              trapdoor={sharedTrapdoor}
+              onTrapdoorChange={setSharedTrapdoor}
+            />
             <CollapsibleDetails
               open={openAssetDetails.studio}
               onToggle={() => toggleAssetDetail('studio')}
