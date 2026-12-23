@@ -1,0 +1,74 @@
+name: Export Video to MP4
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: "Exact Project ID (e.g. template-everest or a project slug from src/projects/)"
+        required: true
+        type: string
+      fps:
+        description: "Output frame rate"
+        required: true
+        default: "60"
+        type: choice
+        options:
+          - "60"
+          - "30"
+      scale:
+        description: "Resolution scale (1 = 1080x1920, 0.75 = 810x1440, 0.5 = 540x960)"
+        required: true
+        default: "1"
+        type: choice
+        options:
+          - "1"
+          - "0.75"
+          - "0.5"
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Install FFmpeg and Playwright Chromium
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Render deterministic MP4
+        run: |
+          node export.mjs \
+            --project="${{ inputs.project_id }}" \
+            --fps="${{ inputs.fps }}" \
+            --scale="${{ inputs.scale }}"
+
+      - name: Upload MP4 artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: cube-canvas-${{ inputs.project_id }}-${{ inputs.fps }}fps
+          path: exports/*.mp4
+          retention-days: 14
+          if-no-files-found: error
