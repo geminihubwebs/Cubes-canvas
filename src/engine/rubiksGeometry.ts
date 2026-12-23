@@ -17,12 +17,12 @@ export const CUBE_GAP = 0.022;
 export const CUBE_STEP = CUBE_SIZE + CUBE_GAP; // 1.004
 export const MOSAIC_SPAN = GRID_SIZE * CUBE_SIZE + (GRID_SIZE - 1) * CUBE_GAP; // ~5.00
 
-export const TRAY_INNER_CLEARANCE = 0.065;
+export const TRAY_INNER_CLEARANCE = 0.015;
 export const TRAY_INNER_SPAN = MOSAIC_SPAN + TRAY_INNER_CLEARANCE * 2;
 export const TRAY_WALL_THICKNESS = 0.09;
 export const TRAY_OUTER_SPAN = TRAY_INNER_SPAN + TRAY_WALL_THICKNESS * 2;
 export const TRAY_FLOOR_THICKNESS = 0.08;
-export const TRAY_WALL_HEIGHT = CUBE_SIZE + 0.05; // Cubes sit flush just below the smooth beveled rim
+export const TRAY_WALL_HEIGHT = TRAY_FLOOR_THICKNESS + CUBE_SIZE + 0.02; // Sits flush just above resting cube top tiles
 export const TRAY_INNER_RADIUS = 0.04;
 export const TRAY_OUTER_RADIUS = TRAY_INNER_RADIUS + TRAY_WALL_THICKNESS;
 
