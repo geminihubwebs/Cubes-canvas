@@ -101,7 +101,7 @@ function TemplatePlayableCard({
           pos: DEFAULT_TEMPLATE_CAMERAS[template.id].pos,
           target: DEFAULT_TEMPLATE_CAMERAS[template.id].target,
           fov: DEFAULT_TEMPLATE_CAMERAS[template.id].fov,
-          rot: [63, 0, 0],
+          rot: [55, 0, 0],
           zoomSlider: 0,
         };
   const [camCoords, setCamCoords] = useState<CameraCoords>(initialCam);

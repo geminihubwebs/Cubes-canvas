@@ -10,7 +10,7 @@ import {
   easeOutQuart,
   lerp,
 } from './seededRandom';
-import { CUBE_SIZE, TRAY_FLOOR_THICKNESS, getCubeSlotPosition } from './rubiksGeometry';
+import { CUBE_SIZE, CUBIE_SIZE, TRAY_FLOOR_THICKNESS, getCubeSlotPosition } from './rubiksGeometry';
 import { buildSolvePlan, type SolvePlan } from './cubeMath';
 import { DEFAULT_TEMPLATE_CAMERAS } from './defaultCameras';
 
@@ -109,13 +109,17 @@ function emptyCubes(): CubePose[] {
  * 1) Pops up straight along +Y into clear air above all neighbor cubes (zero X/Z drift, zero intersection)
  * 2) Stays elevated strictly while solving
  * 3) Slams straight down fast onto the rigid tray floor
- * 4) Snappy, clearly visible rebound: 5 frames up (5/60s) + 4 frames down (4/60s) settling flush at REST_CUBE_Y
+ * 4) Immediate natural gravity rebound (zero wait on impact):
+ *    half of the top cubie high (CUBIE_SIZE * 0.5), 4 frames up + 3 frames down back to REST_CUBE_Y
  */
-const BOUNCE_UP_DUR = 5 / 60;
-const BOUNCE_DOWN_DUR = 4 / 60;
+const BOUNCE_UP_DUR = 4 / 60;
+const BOUNCE_DOWN_DUR = 3 / 60;
 const BOUNCE_TOTAL_DUR = BOUNCE_UP_DUR + BOUNCE_DOWN_DUR;
 const SLAM_DUR = 0.14;
-const BOUNCE_HEIGHT = 0.52;
+const BOUNCE_HEIGHT = CUBIE_SIZE * 0.5;
+
+const easeOutQuad = (p: number) => 1 - (1 - p) * (1 - p);
+const easeInQuad = (p: number) => p * p;
 
 function computeCenterCubeY(t: number, solveStart: number, solveEnd: number): number {
   const liftDur = 0.22;
@@ -134,15 +138,17 @@ function computeCenterCubeY(t: number, solveStart: number, solveEnd: number): nu
   }
   if (t < slamEnd) {
     const p = clamp01((t - slamStart) / SLAM_DUR);
-    return lerp(CENTER_SOLVE_LIFT_Y, REST_CUBE_Y, easeInCubic(p));
+    return lerp(CENTER_SOLVE_LIFT_Y, REST_CUBE_Y, easeInQuad(p));
   }
   if (t < bounceUpEnd) {
+    // Zero pause: rebounds instantaneously on contact along a natural decelerating arc
     const p = clamp01((t - slamEnd) / BOUNCE_UP_DUR);
-    return REST_CUBE_Y + BOUNCE_HEIGHT * easeOutCubic(p);
+    return REST_CUBE_Y + BOUNCE_HEIGHT * easeOutQuad(p);
   }
   if (t < bounceDownEnd) {
+    // Natural gravity acceleration back flush onto the tray floor
     const p = clamp01((t - bounceUpEnd) / BOUNCE_DOWN_DUR);
-    return REST_CUBE_Y + BOUNCE_HEIGHT * (1 - easeInCubic(p));
+    return REST_CUBE_Y + BOUNCE_HEIGHT * (1 - easeInQuad(p));
   }
   return REST_CUBE_Y;
 }
@@ -533,16 +539,16 @@ function buildPrismChoreography(seed: number): CompiledChoreography {
   return { templateId: 'prism', duration, solvePlan, sfxCues, evaluate };
 }
 
-function buildNeonChoreography(seed: number): CompiledChoreography {
-  const duration = 9.3;
+function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreography {
+  const duration = 6.2;
   const spiralStart = 0.1;
   const spiralEnd = 2.2;
   const solveStart = 2.2;
-  const solveEnd = 7.85; // Crisp 20-move solve + visible 5f/4f slam bounce
-  const endingStart = 8.8; // 0.95s finished image hold -> 0.5s uniform scale-down into center
-  const loopTailStart = 9.26;
+  const solveEnd = 4.75; // Crisp 9-move solve (8–11 random) + visible 5f/4f slam bounce
+  const endingStart = 5.7; // 0.95s finished image hold -> 0.5s uniform scale-down into center
+  const loopTailStart = 6.16;
 
-  const solvePlan = buildSolvePlan(seed, 20);
+  const solvePlan = buildSolvePlan(seed, moveCount);
   const sfxCues: SfxCue[] = [];
 
   const step = (spiralEnd - spiralStart) / NEON_SPIRAL_ORDER.length;
@@ -695,16 +701,20 @@ function buildNeonChoreography(seed: number): CompiledChoreography {
 }
 
 export function compileChoreography(templateId: TemplateId, seed: number): CompiledChoreography {
-  // Everest uses 9 moves by default; future project seeds pick randomly in [8, 9, 10, 11]
-  const everestMoveCount = seed === 40821 ? 9 : 8 + (Math.abs(seed) % 4);
+  // Default template move counts: Everest=9, Swiss=8, Neon=9.
+  // Created projects with custom seeds vary randomly across [8, 9, 10, 11].
+  const randomProjectMoves = 8 + (Math.abs(seed) % 4);
+  const everestMoveCount = seed === 40821 ? 9 : randomProjectMoves;
+  const swissMoveCount = seed === 19283 ? 8 : randomProjectMoves;
+  const neonMoveCount = seed === 90451 ? 9 : randomProjectMoves;
   switch (templateId) {
     case 'everest':
       return buildSpawnerChoreography('everest', seed, 8.3, 2.6, 4.3, 4.3, 6.85, 7.8, 8.26, everestMoveCount);
     case 'swiss':
-      return buildSpawnerChoreography('swiss', seed, 8.9, 2.6, 4.3, 4.3, 7.45, 8.4, 8.86, 13);
+      return buildSpawnerChoreography('swiss', seed, 8.3, 2.6, 4.3, 4.3, 6.85, 7.8, 8.26, swissMoveCount);
     case 'prism':
       return buildPrismChoreography(seed);
     case 'neon':
-      return buildNeonChoreography(seed);
+      return buildNeonChoreography(seed, neonMoveCount);
   }
 }

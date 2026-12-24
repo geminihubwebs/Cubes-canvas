@@ -24,17 +24,17 @@ export const DEFAULT_TEMPLATE_CAMERAS: {
   prism: PrismCameraConfig;
 } = {
   everest: {
-    pos: [0, 16.7, 8.2],
+    pos: [0, 14.5, 9.96],
     target: [0, 0.35, -0.05],
     fov: 36,
   },
   swiss: {
-    pos: [0, 16.7, 8.2],
+    pos: [0, 14.5, 9.96],
     target: [0, 0.35, -0.05],
     fov: 36,
   },
   neon: {
-    pos: [0, 16.7, 8.2],
+    pos: [0, 14.5, 9.96],
     target: [0, 0.35, -0.05],
     fov: 36,
   },
