@@ -19,7 +19,15 @@ export function ExportStage({ projectId }: ExportStageProps) {
   const [choreo, setChoreo] = useState<CompiledChoreography | null>(null);
 
   useEffect(() => {
-    if (!item || !choreo) return;
+    if (!item) {
+      (window as Window & { __STUDIO_EXPORT_ERROR__?: string }).__STUDIO_EXPORT_ERROR__ =
+        `Export target not found: "${projectId}". Use template-everest, template-prism, template-swiss, template-neon, or an exact project ID from src/projects/.`;
+      return () => {
+        delete (window as Window & { __STUDIO_EXPORT_ERROR__?: string }).__STUDIO_EXPORT_ERROR__;
+      };
+    }
+    delete (window as Window & { __STUDIO_EXPORT_ERROR__?: string }).__STUDIO_EXPORT_ERROR__;
+    if (!choreo) return;
 
     window.__STUDIO_EXPORT__ = {
       ready: true,
@@ -41,7 +49,7 @@ export function ExportStage({ projectId }: ExportStageProps) {
     return () => {
       delete window.__STUDIO_EXPORT__;
     };
-  }, [item, choreo]);
+  }, [item, choreo, projectId]);
 
   if (!item) {
     return (

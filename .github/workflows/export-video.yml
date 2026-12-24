@@ -28,7 +28,7 @@ on:
 jobs:
   export:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -43,16 +43,16 @@ jobs:
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
-            npm ci
+            npm ci --no-audit --no-fund --legacy-peer-deps || npm install --no-audit --no-fund --legacy-peer-deps
           else
-            npm install --no-audit --no-fund
+            npm install --no-audit --no-fund --legacy-peer-deps
           fi
 
       - name: Install FFmpeg and Playwright Chromium
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
-          npm install --no-save playwright
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps playwright
           npx playwright install --with-deps chromium
 
       - name: Build production bundle
@@ -68,7 +68,7 @@ jobs:
       - name: Upload MP4 artifact
         uses: actions/upload-artifact@v7
         with:
-          name: cube-canvas-${{ inputs.project_id }}-${{ inputs.fps }}fps
+          name: cube-canvas-${{ inputs.project_id }}-${{ inputs.fps }}fps-${{ inputs.scale }}x
           path: exports/*.mp4
           retention-days: 14
           if-no-files-found: error

@@ -50,10 +50,20 @@ function startStaticServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
-      let filePath = path.join(distDir, decodeURIComponent(urlPath));
-      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      const safePath = path.normalize(decodeURIComponent(urlPath)).replace(/^(\.\.(\/|\\|$))+/, '');
+      let filePath = path.join(distDir, safePath);
+      const exists = fs.existsSync(filePath) && !fs.statSync(filePath).isDirectory();
+
+      if (!exists) {
+        // Return true 404 for missing static assets instead of HTML
+        if (path.extname(urlPath)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end(`Not found: ${urlPath}`);
+          return;
+        }
         filePath = path.join(distDir, 'index.html');
       }
+
       const ext = path.extname(filePath).toLowerCase();
       res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
       fs.createReadStream(filePath).pipe(res);
@@ -70,12 +80,13 @@ async function run() {
   try {
     ({ chromium } = require('playwright'));
   } catch {
-    console.error('Playwright is not installed. Run: npm install -D playwright && npx playwright install --with-deps chromium');
+    console.error('Playwright is not installed. Run: npm install --no-save --legacy-peer-deps playwright && npx playwright install --with-deps chromium');
     process.exit(1);
   }
 
   const outDir = path.resolve(process.cwd(), 'exports');
-  const tmpDir = path.resolve(process.cwd(), '.export_tmp', projectId.replace(/[^a-zA-Z0-9_-]/g, '_'));
+  const safeName = projectId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const tmpDir = path.resolve(process.cwd(), '.export_tmp', safeName);
   fs.mkdirSync(outDir, { recursive: true });
   fs.rmSync(tmpDir, { recursive: true, force: true });
   fs.mkdirSync(tmpDir, { recursive: true });
@@ -84,8 +95,8 @@ async function run() {
   const baseUrl = `http://127.0.0.1:${port}/?export=${encodeURIComponent(projectId)}`;
   console.log(`[export] Serving dist on ${baseUrl}`);
 
-  const stageWidth = Math.round(1080 * scale);
-  const stageHeight = Math.round(1920 * scale);
+  const stageWidth = Math.round(1080 * scale / 2) * 2;
+  const stageHeight = Math.round(1920 * scale / 2) * 2;
 
   const browser = await chromium.launch({
     headless: true,
@@ -108,11 +119,30 @@ async function run() {
     const page = await context.newPage();
 
     page.on('pageerror', (err) => console.error('[pageerror]', err.message));
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
-
-    await page.waitForFunction(() => Boolean(window.__STUDIO_EXPORT__?.ready), {
-      timeout: 60000,
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        console.error('[browser error]', msg.text());
+      }
     });
+    page.on('requestfailed', (req) => {
+      const url = req.url();
+      // Ignore external font blocking inside isolated CI runners
+      if (url.startsWith(`http://127.0.0.1:${port}`)) {
+        console.error('[requestfailed]', url, req.failure()?.errorText || '');
+      }
+    });
+
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+
+    await page.waitForFunction(
+      () => Boolean(window.__STUDIO_EXPORT__?.ready || window.__STUDIO_EXPORT_ERROR__),
+      { timeout: 90000 }
+    );
+
+    const exportError = await page.evaluate(() => window.__STUDIO_EXPORT_ERROR__ || null);
+    if (exportError) {
+      throw new Error(exportError);
+    }
 
     const meta = await page.evaluate(() => {
       const b = window.__STUDIO_EXPORT__;
@@ -127,21 +157,32 @@ async function run() {
     const totalFrames = Math.ceil(meta.duration * fps);
     console.log(`[export] Rendering "${projectId}": ${totalFrames} frames @ ${fps} FPS (${stageWidth}x${stageHeight})`);
 
-    // Capture deterministic PNG frames
+    const startMs = Date.now();
+    // Capture deterministic PNG frames synced with WebGL completion + compositor frame
     for (let i = 0; i < totalFrames; i++) {
       const t = i / fps;
-      await page.evaluate((sec) => {
-        window.__STUDIO_EXPORT__.setTime(sec);
-      }, t);
+      await page.evaluate(
+        (sec) =>
+          new Promise((resolve) => {
+            window.__STUDIO_EXPORT__.setTime(sec);
+            const canvas = document.querySelector('canvas');
+            const gl = canvas?.getContext('webgl2') || canvas?.getContext('webgl');
+            if (gl && typeof gl.finish === 'function') gl.finish();
+            requestAnimationFrame(() => resolve());
+          }),
+        t
+      );
 
       const framePath = path.join(tmpDir, `frame_${String(i).padStart(5, '0')}.png`);
       await page.screenshot({
         path: framePath,
+        animations: 'disabled',
         clip: { x: 0, y: 0, width: meta.width, height: meta.height },
       });
 
       if (i === 0 || i === totalFrames - 1 || (i + 1) % Math.max(1, Math.round(fps)) === 0) {
-        console.log(`[export] Frame ${i + 1}/${totalFrames} (${t.toFixed(2)}s)`);
+        const elapsedSec = ((Date.now() - startMs) / 1000).toFixed(1);
+        console.log(`[export] Frame ${i + 1}/${totalFrames} (${t.toFixed(2)}s) · ${elapsedSec}s elapsed`);
       }
     }
 
@@ -153,9 +194,7 @@ async function run() {
     const wavPath = path.join(tmpDir, 'sfx_mix.wav');
     fs.writeFileSync(wavPath, Buffer.from(wavBase64, 'base64'));
 
-    const safeName = projectId.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const mp4Path = path.join(outDir, `${safeName}_${fps}fps.mp4`);
-
+    const mp4Path = path.join(outDir, `${safeName}_${fps}fps_${scale}x.mp4`);
     const vfArgs = scale < 1 ? ['-vf', `scale=${stageWidth}:${stageHeight}:flags=lanczos`] : [];
 
     console.log(`[export] Encoding MP4 -> ${mp4Path}`);
@@ -172,10 +211,13 @@ async function run() {
         '-profile:v', 'high',
         '-crf', '17',
         '-preset', 'medium',
+        '-color_range', 'tv',
         '-color_primaries', 'bt709',
         '-color_trc', 'bt709',
         '-colorspace', 'bt709',
         '-c:a', 'aac',
+        '-ar', '44100',
+        '-ac', '2',
         '-b:a', '192k',
         '-shortest',
         '-movflags', '+faststart',
@@ -184,7 +226,8 @@ async function run() {
       { stdio: 'inherit' }
     );
 
-    console.log(`[export] Done! Saved ${mp4Path}`);
+    const sizeMb = (fs.statSync(mp4Path).size / (1024 * 1024)).toFixed(2);
+    console.log(`[export] Done! Saved ${mp4Path} (${sizeMb} MB)`);
   } finally {
     await browser.close();
     server.close();
