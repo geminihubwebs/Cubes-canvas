@@ -487,19 +487,19 @@ export function buildTrayBox(castShadow = true): TrayBoxInstance {
 
   const wallMat = new THREE.MeshPhysicalMaterial({
     color: '#0D1014',
-    roughness: 0.30,
-    metalness: 0.14,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.30,
-    reflectivity: 0.58,
+    roughness: 0.25,
+    metalness: 0.16,
+    clearcoat: 0.50,
+    clearcoatRoughness: 0.25,
+    reflectivity: 0.65,
   });
   const innerFloorMat = new THREE.MeshPhysicalMaterial({
     color: '#0B0D11',
-    roughness: 0.36,
-    metalness: 0.12,
-    clearcoat: 0.30,
-    clearcoatRoughness: 0.34,
-    reflectivity: 0.48,
+    roughness: 0.30,
+    metalness: 0.14,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.28,
+    reflectivity: 0.55,
   });
   materials.push(wallMat, innerFloorMat);
 

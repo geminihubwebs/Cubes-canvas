@@ -8,6 +8,10 @@ import {
   Home,
   Image as ImageIcon,
   Layers,
+  Minus,
+  Pause,
+  Play,
+  Plus,
   Video,
 } from 'lucide-react';
 import { TEMPLATES, templateToPlayable } from '../templates';
@@ -90,19 +94,21 @@ function TemplatePlayableCard({
           pos: DEFAULT_TEMPLATE_CAMERAS.prism.lowPos,
           target: DEFAULT_TEMPLATE_CAMERAS.prism.lowTarget,
           fov: DEFAULT_TEMPLATE_CAMERAS.prism.fov,
+          rot: [37, 0, 0],
+          zoomSlider: 0,
         }
       : {
           pos: DEFAULT_TEMPLATE_CAMERAS[template.id].pos,
           target: DEFAULT_TEMPLATE_CAMERAS[template.id].target,
           fov: DEFAULT_TEMPLATE_CAMERAS[template.id].fov,
+          rot: [63, 0, 0],
+          zoomSlider: 0,
         };
   const [camCoords, setCamCoords] = useState<CameraCoords>(initialCam);
   const effectiveFreeCamera = isMounted && freeCamera;
 
-  const handleStageTap = () => {
-    if (effectiveFreeCamera) return;
+  const togglePlayback = () => {
     if (!isMounted) {
-      // Mount live 3D stage and start playing on first manual tap
       timeRef.current = 0;
       setIsPlaying(true);
       onActivate();
@@ -110,7 +116,6 @@ function TemplatePlayableCard({
     }
     setIsPlaying((prev) => {
       if (prev) return false;
-      // If ended, restart cleanly from 0
       if (timeRef.current >= template.duration - 0.05) {
         timeRef.current = 0;
         stageRef.current?.setTime(0);
@@ -119,11 +124,15 @@ function TemplatePlayableCard({
     });
   };
 
+  const handleStageTap = () => {
+    if (effectiveFreeCamera) return;
+    togglePlayback();
+  };
+
   const handleToggleFreeCamera = () => {
     const next = !effectiveFreeCamera;
     setFreeCamera(next);
     if (next) {
-      // Always pause playback immediately when Camera Free Mode turns on
       setIsPlaying(false);
       if (!isMounted) {
         onActivate();
@@ -131,7 +140,8 @@ function TemplatePlayableCard({
     }
   };
 
-  const formattedCoords = `${template.name} camera -> pos: [${camCoords.pos.join(', ')}], target: [${camCoords.target.join(', ')}], fov: ${camCoords.fov}`;
+  const rollPart = camCoords.rot[2] !== 0 ? `, roll: ${camCoords.rot[2]}deg` : '';
+  const formattedCoords = `${template.name} camera -> pos: [${camCoords.pos.join(', ')}], target: [${camCoords.target.join(', ')}], fov: ${camCoords.fov}${rollPart}`;
 
   const handleCopyCoords = async () => {
     try {
@@ -162,7 +172,7 @@ function TemplatePlayableCard({
             ref={stageRef}
             item={templateToPlayable(template)}
             timeRef={timeRef}
-            isPlaying={effectiveFreeCamera ? false : isPlaying}
+            isPlaying={isPlaying}
             qualityMode={qualityMode}
             loop={false}
             freeCamera={effectiveFreeCamera}
@@ -254,34 +264,125 @@ function TemplatePlayableCard({
             </button>
 
             {effectiveFreeCamera && (
-              <div className="border-t border-white/10 px-4 py-3 space-y-2.5">
+              <div className="border-t border-white/10 px-4 py-3 space-y-3">
+                {/* Playback + helper + copy coordinates */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-slate-400">
-                    Drag to orbit · Scroll / pinch to zoom
-                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={togglePlayback}
+                      aria-label={isPlaying ? 'Pause video preview' : 'Play video preview'}
+                      title={isPlaying ? 'Pause' : 'Play'}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#07090F]/60 text-slate-200 transition-colors hover:border-white/30 hover:text-white active:scale-95 cursor-pointer"
+                    >
+                      {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
+                    </button>
+                    <span className="truncate text-[11px] font-medium text-slate-400">
+                      Drag or pinch · fine-tune below
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={handleCopyCoords}
                     aria-label={copiedCoords ? 'Copied coordinates' : 'Copy camera coordinates'}
                     title={copiedCoords ? 'Copied' : 'Copy coordinates'}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#07090F]/50 text-slate-300 transition-colors hover:border-white/30 hover:text-white cursor-pointer"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#07090F]/50 text-slate-300 transition-colors hover:border-white/30 hover:text-white active:scale-95 cursor-pointer"
                   >
                     {copiedCoords ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   </button>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 rounded-xl border border-white/8 bg-[#07090F]/65 px-3 py-2 font-mono text-[11px] tabular-nums text-slate-200">
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-slate-500">X</div>
-                    <div className="truncate text-white">{camCoords.pos[0].toFixed(2)}</div>
+                {/* Pan (X, Y, Z) with minus on left and plus on right */}
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Pan
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-slate-500">Y</div>
-                    <div className="truncate text-white">{camCoords.pos[1].toFixed(2)}</div>
+                  {(['x', 'y', 'z'] as const).map((axis, idx) => (
+                    <div
+                      key={`pan-${axis}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#07090F]/65 px-1.5 py-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => stageRef.current?.panCamera(axis, -0.25)}
+                        aria-label={`Decrease pan ${axis.toUpperCase()}`}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-slate-200 transition-colors hover:border-white/30 hover:bg-white/[0.09] active:scale-95 cursor-pointer"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="flex min-w-0 items-center gap-2 font-mono text-[11px] tabular-nums">
+                        <span className="text-[10px] uppercase text-slate-500">{axis}</span>
+                        <span className="text-white">{camCoords.pos[idx].toFixed(2)}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => stageRef.current?.panCamera(axis, 0.25)}
+                        aria-label={`Increase pan ${axis.toUpperCase()}`}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-slate-200 transition-colors hover:border-white/30 hover:bg-white/[0.09] active:scale-95 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Rotation (X, Y, Z) with minus on left and plus on right */}
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Rotation
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-slate-500">Z</div>
-                    <div className="truncate text-white">{camCoords.pos[2].toFixed(2)}</div>
+                  {(['x', 'y', 'z'] as const).map((axis, idx) => (
+                    <div
+                      key={`rot-${axis}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#07090F]/65 px-1.5 py-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => stageRef.current?.rotateCamera(axis, -3)}
+                        aria-label={`Decrease rotation ${axis.toUpperCase()}`}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-slate-200 transition-colors hover:border-white/30 hover:bg-white/[0.09] active:scale-95 cursor-pointer"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="flex min-w-0 items-center gap-2 font-mono text-[11px] tabular-nums">
+                        <span className="text-[10px] uppercase text-slate-500">{axis}</span>
+                        <span className="text-white">{camCoords.rot[idx]}°</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => stageRef.current?.rotateCamera(axis, 3)}
+                        aria-label={`Increase rotation ${axis.toUpperCase()}`}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.04] text-slate-200 transition-colors hover:border-white/30 hover:bg-white/[0.09] active:scale-95 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Zoom slider with default value centered at 0 */}
+                <div className="space-y-1.5 rounded-xl border border-white/8 bg-[#07090F]/65 px-3 py-2.5">
+                  <div className="flex items-center justify-between text-[10px] font-medium">
+                    <span className="uppercase tracking-wider text-slate-400">Zoom</span>
+                    <span className="font-mono tabular-nums text-slate-300">
+                      {camCoords.zoomSlider > 0 ? `+${camCoords.zoomSlider}` : camCoords.zoomSlider}
+                    </span>
+                  </div>
+                  <div className="relative flex items-center">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-[1.5px] -translate-x-1/2 -translate-y-1/2 bg-white/30"
+                    />
+                    <input
+                      type="range"
+                      min={-100}
+                      max={100}
+                      step={1}
+                      value={camCoords.zoomSlider}
+                      onChange={(e) => stageRef.current?.setZoomOffset(Number(e.target.value))}
+                      aria-label="Camera zoom slider"
+                      className="relative z-10 h-2 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-[#FACC15]"
+                    />
                   </div>
                 </div>
 
@@ -292,6 +393,12 @@ function TemplatePlayableCard({
                   </div>
                   <div>
                     <span className="text-slate-500">fov:</span> {camCoords.fov.toFixed(1)}
+                    {camCoords.rot[2] !== 0 && (
+                      <>
+                        {' · '}
+                        <span className="text-slate-500">roll:</span> {camCoords.rot[2]}°
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

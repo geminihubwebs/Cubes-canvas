@@ -21,12 +21,17 @@ export interface MosaicStageHandle {
   getCanvas: () => HTMLCanvasElement | null;
   getChoreography: () => CompiledChoreography | null;
   isReady: () => boolean;
+  panCamera: (axis: 'x' | 'y' | 'z', delta: number) => void;
+  rotateCamera: (axis: 'x' | 'y' | 'z', deltaDeg: number) => void;
+  setZoomOffset: (zoomSlider: number) => void;
 }
 
 export interface CameraCoords {
   pos: [number, number, number];
   target: [number, number, number];
   fov: number;
+  rot: [number, number, number]; // [pitchDeg, yawDeg, rollDeg]
+  zoomSlider: number; // -100 (zoomed out) .. 0 (default center) .. +100 (zoomed in)
 }
 
 interface MosaicStageProps {
@@ -84,6 +89,9 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const lastCamTargetRef = useRef<[number, number, number]>([0, 0.35, -0.05]);
   const lastEmitMsRef = useRef(0);
+  const rollDegRef = useRef(0);
+  const baseZoomDistanceRef = useRef(18.6);
+  const suppressingZoomSyncRef = useRef(false);
   const isPlayingRef = useRef(isPlaying);
   const qualityRef = useRef(qualityMode);
   const loopRef = useRef(loop);
@@ -104,6 +112,33 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
   onEndedRef.current = onEnded;
   onReadyRef.current = onReady;
 
+  const computeCoords = (cam: THREE.PerspectiveCamera, controls: OrbitControls): CameraCoords => {
+    const offset = new THREE.Vector3().subVectors(cam.position, controls.target);
+    const sph = new THREE.Spherical().setFromVector3(offset);
+    const pitchDeg = Math.round(90 - THREE.MathUtils.radToDeg(sph.phi));
+    const yawDeg = Math.round(THREE.MathUtils.radToDeg(sph.theta));
+    const rollDeg = Math.round(rollDegRef.current);
+    const baseDist = Math.max(0.1, baseZoomDistanceRef.current);
+    const ratio = Math.max(0.25, Math.min(4.0, offset.length() / baseDist));
+    const slider = Math.max(-100, Math.min(100, Math.round((-Math.log(ratio) / Math.log(2.2)) * 100)));
+
+    return {
+      pos: [
+        Number(cam.position.x.toFixed(2)),
+        Number(cam.position.y.toFixed(2)),
+        Number(cam.position.z.toFixed(2)),
+      ],
+      target: [
+        Number(controls.target.x.toFixed(2)),
+        Number(controls.target.y.toFixed(2)),
+        Number(controls.target.z.toFixed(2)),
+      ],
+      fov: Number(cam.fov.toFixed(1)),
+      rot: [pitchDeg, yawDeg, rollDeg],
+      zoomSlider: slider,
+    };
+  };
+
   // Toggle OrbitControls live without tearing down WebGL context or losing paused frame
   useEffect(() => {
     const controls = controlsRef.current;
@@ -113,22 +148,15 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     if (freeCamera) {
       const [tx, ty, tz] = lastCamTargetRef.current;
       controls.target.set(tx, ty, tz);
+      rollDegRef.current = 0;
       controls.update();
-      onCameraChangeRef.current?.({
-        pos: [
-          Number(cam.position.x.toFixed(2)),
-          Number(cam.position.y.toFixed(2)),
-          Number(cam.position.z.toFixed(2)),
-        ],
-        target: [
-          Number(controls.target.x.toFixed(2)),
-          Number(controls.target.y.toFixed(2)),
-          Number(controls.target.z.toFixed(2)),
-        ],
-        fov: Number(cam.fov.toFixed(1)),
-      });
-    } else if (readyRef.current && renderFrameFnRef.current) {
-      renderFrameFnRef.current(timeRef.current);
+      baseZoomDistanceRef.current = Math.max(0.5, cam.position.distanceTo(controls.target));
+      onCameraChangeRef.current?.(computeCoords(cam, controls));
+    } else {
+      rollDegRef.current = 0;
+      if (readyRef.current && renderFrameFnRef.current) {
+        renderFrameFnRef.current(timeRef.current);
+      }
     }
   }, [freeCamera, timeRef]);
 
@@ -142,6 +170,80 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     getCanvas: () => rendererRef.current?.domElement ?? null,
     getChoreography: () => choreoRef.current,
     isReady: () => readyRef.current,
+    panCamera: (axis, delta) => {
+      const cam = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!cam || !controls) return;
+      cam.position[axis] += delta;
+      controls.target[axis] += delta;
+      controls.update();
+      if (rollDegRef.current !== 0) {
+        cam.rotateZ(THREE.MathUtils.degToRad(rollDegRef.current));
+      }
+      if (readyRef.current && renderFrameFnRef.current) {
+        renderFrameFnRef.current(timeRef.current);
+      }
+      onCameraChangeRef.current?.(computeCoords(cam, controls));
+    },
+    rotateCamera: (axis, deltaDeg) => {
+      const cam = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!cam || !controls) return;
+      if (axis === 'z') {
+        let nextRoll = rollDegRef.current + deltaDeg;
+        if (nextRoll > 180) nextRoll -= 360;
+        if (nextRoll < -180) nextRoll += 360;
+        rollDegRef.current = nextRoll;
+      } else {
+        const offset = new THREE.Vector3().subVectors(cam.position, controls.target);
+        const sph = new THREE.Spherical().setFromVector3(offset);
+        const deltaRad = THREE.MathUtils.degToRad(deltaDeg);
+        if (axis === 'x') {
+          sph.phi = Math.max(0.04, Math.min(Math.PI - 0.04, sph.phi - deltaRad));
+        } else {
+          sph.theta += deltaRad;
+        }
+        offset.setFromSpherical(sph);
+        cam.position.copy(controls.target).add(offset);
+      }
+      controls.update();
+      if (rollDegRef.current !== 0) {
+        cam.rotateZ(THREE.MathUtils.degToRad(rollDegRef.current));
+      }
+      if (readyRef.current && renderFrameFnRef.current) {
+        renderFrameFnRef.current(timeRef.current);
+      }
+      onCameraChangeRef.current?.(computeCoords(cam, controls));
+    },
+    setZoomOffset: (zoomSlider) => {
+      const cam = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!cam || !controls) return;
+      const clamped = Math.max(-100, Math.min(100, zoomSlider));
+      const factor = Math.pow(2.2, -clamped / 100);
+      const nextDist = Math.max(
+        controls.minDistance,
+        Math.min(controls.maxDistance, baseZoomDistanceRef.current * factor)
+      );
+      const offset = new THREE.Vector3().subVectors(cam.position, controls.target);
+      if (offset.lengthSq() < 1e-6) {
+        offset.set(0, 1, 0);
+      }
+      offset.setLength(nextDist);
+      suppressingZoomSyncRef.current = true;
+      cam.position.copy(controls.target).add(offset);
+      controls.update();
+      if (rollDegRef.current !== 0) {
+        cam.rotateZ(THREE.MathUtils.degToRad(rollDegRef.current));
+      }
+      suppressingZoomSyncRef.current = false;
+      if (readyRef.current && renderFrameFnRef.current) {
+        renderFrameFnRef.current(timeRef.current);
+      }
+      const next = computeCoords(cam, controls);
+      next.zoomSlider = clamped;
+      onCameraChangeRef.current?.(next);
+    },
   }));
 
   useEffect(() => {
@@ -213,25 +315,14 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     controlsRef.current = controls;
 
     const emitCameraCoords = (force = false) => {
+      if (suppressingZoomSyncRef.current) return;
       const now = performance.now();
       if (!force && now - lastEmitMsRef.current < 40) return;
       lastEmitMsRef.current = now;
-      onCameraChangeRef.current?.({
-        pos: [
-          Number(camera.position.x.toFixed(2)),
-          Number(camera.position.y.toFixed(2)),
-          Number(camera.position.z.toFixed(2)),
-        ],
-        target: [
-          Number(controls.target.x.toFixed(2)),
-          Number(controls.target.y.toFixed(2)),
-          Number(controls.target.z.toFixed(2)),
-        ],
-        fov: Number(camera.fov.toFixed(1)),
-      });
+      onCameraChangeRef.current?.(computeCoords(camera, controls));
     };
     const onControlsChange = () => {
-      if (freeCameraRef.current) {
+      if (freeCameraRef.current && !suppressingZoomSyncRef.current) {
         emitCameraCoords(false);
       }
     };
@@ -309,6 +400,9 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
 
       if (freeCameraRef.current && !forceFullQuality) {
         controls.update();
+        if (rollDegRef.current !== 0) {
+          camera.rotateZ(THREE.MathUtils.degToRad(rollDegRef.current));
+        }
       } else {
         camera.position.set(state.cameraPos[0], state.cameraPos[1], state.cameraPos[2]);
         camera.fov = state.cameraFov;
