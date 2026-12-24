@@ -7,8 +7,7 @@ export type VaultTab = 'home' | 'templates' | 'assets' | 'images';
 export type QualityMode = 'ultra-smooth' | 'live-3d';
 
 export type SfxFileId =
-  | 'cube-turn'
-  | 'cube-turn-alt'
+  | 'rubik-crank'
   | 'cube-pop'
   | 'cube-land'
   | 'scale-whoosh'

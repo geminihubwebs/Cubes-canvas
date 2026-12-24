@@ -10,7 +10,7 @@ import {
   easeOutQuart,
   lerp,
 } from './seededRandom';
-import { CUBE_SIZE, CUBIE_SIZE, TRAY_FLOOR_THICKNESS, getCubeSlotPosition } from './rubiksGeometry';
+import { CUBE_SIZE, CUBIE_SIZE, TRAY_FLOOR_THICKNESS, TRAY_WALL_HEIGHT, getCubeSlotPosition } from './rubiksGeometry';
 import { buildSolvePlan, type SolvePlan } from './cubeMath';
 import { DEFAULT_TEMPLATE_CAMERAS } from './defaultCameras';
 
@@ -214,11 +214,11 @@ function buildSpawnerChoreography(
   const moveDur = (movesTEnd - movesTStart) / solvePlan.solveMoves.length;
   solvePlan.solveMoves.forEach((mv, idx) => {
     sfxCues.push({
-      time: movesTStart + idx * moveDur + 0.02,
-      file: idx % 2 === 0 ? 'cube-turn' : 'cube-turn-alt',
-      volume: 0.62,
-      rate: 0.95 + ((idx * 7) % 5) * 0.03,
-      label: `Center turn ${mv.label}`,
+      time: movesTStart + idx * moveDur,
+      file: 'rubik-crank',
+      volume: 0.85,
+      rate: 0.96 + ((idx * 3) % 5) * 0.02,
+      label: `Rubik crank ${mv.label}`,
     });
   });
 
@@ -304,7 +304,48 @@ function buildSpawnerChoreography(
       };
     };
 
-    // 1. Outer Ring (Everest: center spawner fly-out; Swiss: swapped to flip-in-place)
+    const applyOuterFlipPose = (
+      target: { x: number; z: number },
+      p: number,
+      i: number
+    ): CubePose => {
+      // Strictly clamped scale so outer cubes never overshoot wider than the 0.015 tray clearance
+      const scale = Math.min(1, Math.max(0.15, easeOutCubic(clamp01(p / 0.34))));
+      const flipPhaseEnd = 0.56;
+      const hoverSettledY = TRAY_WALL_HEIGHT + CUBE_SIZE / 2 + 0.06;
+
+      if (p < flipPhaseEnd) {
+        const fp = easeOutCubic(p / flipPhaseEnd);
+        const flip = (1 - fp) * Math.PI * 0.92;
+        const rx = flip * (i % 2 === 0 ? 1 : -1);
+        const rz = flip * (i % 2 === 0 ? 0.22 : -0.22);
+        // Exact rotated bounding-box half-height so no corner ever touches or pokes through the tray wall
+        const cX = Math.abs(Math.cos(rx));
+        const sX = Math.abs(Math.sin(rx));
+        const cZ = Math.abs(Math.cos(rz));
+        const sZ = Math.abs(Math.sin(rz));
+        const halfH = (CUBE_SIZE / 2) * (cX * cZ + sX + cX * sZ);
+        const airY = lerp(TRAY_WALL_HEIGHT + 1.35, hoverSettledY, fp);
+        const safeY = Math.max(airY, TRAY_WALL_HEIGHT + halfH * scale + 0.04);
+        return {
+          visible: true,
+          pos: [target.x, safeY, target.z],
+          rot: [rx, 0, rz],
+          scale,
+        };
+      }
+
+      // Upright drop straight down inside the tray walls with zero tilt
+      const dp = clamp01((p - flipPhaseEnd) / (1 - flipPhaseEnd));
+      return {
+        visible: true,
+        pos: [target.x, lerp(hoverSettledY, REST_CUBE_Y, easeInQuad(dp)), target.z],
+        rot: [0, 0, 0],
+        scale: 1,
+      };
+    };
+
+    // 1. Outer Ring (Everest: center spawner fly-out; Swiss: swapped to rim-cleared flip-in-place)
     for (let i = 0; i < OUTER_RING_ORDER.length; i++) {
       const [row, col] = OUTER_RING_ORDER[i];
       const idx = createCubeSlotIndex(row, col);
@@ -317,7 +358,7 @@ function buildSpawnerChoreography(
       } else if (t >= tStart) {
         const p = clamp01((t - tStart) / (tEnd - tStart));
         cubes[idx] = swapRings
-          ? applyFlipInPlacePose(target, p, i)
+          ? applyOuterFlipPose(target, p, i)
           : applyCenterSpawnerPose(target, p, outerDirs[i]);
       }
     }
@@ -567,11 +608,11 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
   const moveDur = (mEnd - mStart) / solvePlan.solveMoves.length;
   solvePlan.solveMoves.forEach((mv, idx) => {
     sfxCues.push({
-      time: mStart + idx * moveDur + 0.02,
-      file: idx % 2 === 0 ? 'cube-turn' : 'cube-turn-alt',
-      volume: 0.62,
-      rate: 0.92 + ((idx * 5) % 6) * 0.03,
-      label: `Center turn ${mv.label}`,
+      time: mStart + idx * moveDur,
+      file: 'rubik-crank',
+      volume: 0.85,
+      rate: 0.96 + ((idx * 3) % 5) * 0.02,
+      label: `Rubik crank ${mv.label}`,
     });
   });
 
@@ -711,7 +752,7 @@ export function compileChoreography(templateId: TemplateId, seed: number): Compi
     case 'everest':
       return buildSpawnerChoreography('everest', seed, 8.3, 2.6, 4.3, 4.3, 6.85, 7.8, 8.26, everestMoveCount);
     case 'swiss':
-      return buildSpawnerChoreography('swiss', seed, 8.3, 2.6, 4.3, 4.3, 6.85, 7.8, 8.26, swissMoveCount);
+      return buildSpawnerChoreography('swiss', seed, 8.35, 2.6, 4.3, 4.3, 6.85, 7.85, 8.3, swissMoveCount);
     case 'prism':
       return buildPrismChoreography(seed);
     case 'neon':

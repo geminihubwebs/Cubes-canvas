@@ -412,7 +412,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
       }
 
       tray.setTrapdoorOpen(state.trapdoorOpen);
-      const baseRefl = item.backdrop.reflectiveFloor ? 0.78 : 0.64;
+      const baseRefl = item.backdrop.reflectiveFloor ? 0.84 : 0.71;
       studioEnv.setReflectionStrength(baseRefl * (1 - state.trapdoorOpen * 0.24));
 
       mosaicGroup.visible = state.mosaicVisible;

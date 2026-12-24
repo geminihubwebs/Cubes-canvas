@@ -44,8 +44,19 @@ export function getCubeSlotPosition(row: number, col: number): THREE.Vector3 {
   return new THREE.Vector3(x, 0, z);
 }
 
-/** Creates a sleek, thin, flat sticker tile with subtle rounded corners and delicate specular bevels */
-export function createStickerGeometry(size = CUBIE_SIZE * 0.875, radius = 0.044, thickness = 0.0055): THREE.BufferGeometry {
+/** Creates a sleek sticker tile with rounded corners and smooth specular bevels */
+export function createStickerGeometry(
+  size = CUBIE_SIZE * 0.875,
+  radius = 0.044,
+  thickness = 0.0055,
+  bevelOptions?: {
+    depth?: number;
+    bevelSegments?: number;
+    bevelSize?: number;
+    bevelThickness?: number;
+    curveSegments?: number;
+  }
+): THREE.BufferGeometry {
   const half = size / 2;
   const r = Math.min(radius, half * 0.48);
   const shape = new THREE.Shape();
@@ -61,13 +72,13 @@ export function createStickerGeometry(size = CUBIE_SIZE * 0.875, radius = 0.044,
   shape.quadraticCurveTo(-half, -half, -half + r, -half);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: thickness * 0.35,
+    depth: bevelOptions?.depth ?? thickness * 0.35,
     bevelEnabled: true,
-    bevelSegments: 2,
+    bevelSegments: bevelOptions?.bevelSegments ?? 2,
     steps: 1,
-    bevelSize: 0.0055,
-    bevelThickness: 0.0024,
-    curveSegments: 6,
+    bevelSize: bevelOptions?.bevelSize ?? 0.0055,
+    bevelThickness: bevelOptions?.bevelThickness ?? 0.0024,
+    curveSegments: bevelOptions?.curveSegments ?? 6,
   });
 
   // Orient so sticker lies flat on XZ with front bevel facing +Y
@@ -154,6 +165,7 @@ export function loadImageElement(url: string): Promise<HTMLImageElement> {
 export interface SharedCubeResources {
   cubieGeo: THREE.BufferGeometry;
   stickerGeo: THREE.BufferGeometry;
+  topStickerGeo: THREE.BufferGeometry;
   plasticMat: THREE.MeshPhysicalMaterial;
   sideMats: {
     red: THREE.MeshPhysicalMaterial;
@@ -177,6 +189,14 @@ const SIDE_COLOR_KEYS: Array<keyof SharedCubeResources['sideMats']> = [
 export function createSharedCubeResources(): SharedCubeResources {
   const cubieGeo = new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 3, 0.042);
   const stickerGeo = createStickerGeometry();
+  // Slightly thicker top image tile with a smoother rounded bezel matching the outer tile footprint
+  const topStickerGeo = createStickerGeometry(CUBIE_SIZE * 0.848, 0.042, 0.011, {
+    depth: 0.0065,
+    bevelSegments: 5,
+    bevelSize: 0.01,
+    bevelThickness: 0.0062,
+    curveSegments: 10,
+  });
 
   // Slightly glossy dark-black ABS speedcube body
   const plasticMat = new THREE.MeshPhysicalMaterial({
@@ -210,11 +230,13 @@ export function createSharedCubeResources(): SharedCubeResources {
   return {
     cubieGeo,
     stickerGeo,
+    topStickerGeo,
     plasticMat,
     sideMats,
     dispose: () => {
       cubieGeo.dispose();
       stickerGeo.dispose();
+      topStickerGeo.dispose();
       plasticMat.dispose();
       Object.values(sideMats).forEach((m) => m.dispose());
     },
@@ -297,7 +319,7 @@ export function buildRubiksCube(
           localTextures.push(tex);
           localMaterials.push(mat);
 
-          const tile = new THREE.Mesh(shared.stickerGeo, mat);
+          const tile = new THREE.Mesh(shared.topStickerGeo, mat);
           tile.position.set(0, stickerOffset, 0);
           tile.receiveShadow = true;
           cubieGroup.add(tile);
@@ -767,8 +789,8 @@ export function buildStudioEnvironment(
   const cycGeo = createCurvedCycloramaGeometry();
   const cycMat = new THREE.MeshStandardMaterial({
     map: bgTex,
-    roughness: backdrop.reflectiveFloor ? 0.14 : 0.24,
-    metalness: backdrop.reflectiveFloor ? 0.24 : 0.1,
+    roughness: backdrop.reflectiveFloor ? 0.1 : 0.19,
+    metalness: backdrop.reflectiveFloor ? 0.28 : 0.14,
     side: THREE.DoubleSide,
   });
 
@@ -780,7 +802,7 @@ export function buildStudioEnvironment(
   // Real planar glossy mirror reflection strictly in front of the tray (+Z)
   const reflSize = options?.reflectorSize ?? 512;
   const reflGeo = new THREE.PlaneGeometry(12, 12);
-  const baseStrength = backdrop.reflectiveFloor ? 0.78 : 0.64;
+  const baseStrength = backdrop.reflectiveFloor ? 0.84 : 0.71;
   const reflector = new Reflector(reflGeo, {
     clipBias: 0.002,
     textureWidth: reflSize,
@@ -810,10 +832,10 @@ export function buildStudioEnvironment(
     const oldTex = bgTex;
     bgTex = createBackdropTexture(next);
     cycMat.map = bgTex;
-    cycMat.roughness = next.reflectiveFloor ? 0.14 : 0.24;
-    cycMat.metalness = next.reflectiveFloor ? 0.24 : 0.1;
+    cycMat.roughness = next.reflectiveFloor ? 0.1 : 0.19;
+    cycMat.metalness = next.reflectiveFloor ? 0.28 : 0.14;
     cycMat.needsUpdate = true;
-    reflMat.uniforms.uStrength.value = next.reflectiveFloor ? 0.78 : 0.64;
+    reflMat.uniforms.uStrength.value = next.reflectiveFloor ? 0.84 : 0.71;
     oldTex.dispose();
   };
 

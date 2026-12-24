@@ -35,7 +35,7 @@ export const TEMPLATES: TemplateSpec[] = [
       { id: 'hold', label: 'Hold', start: 6.85, end: 7.8, color: '#22C55E', description: '0.95s finished image hold' },
       { id: 'tail', label: 'Scale-Down', start: 7.8, end: 8.3, color: '#475569', description: 'All 25 cubes scale down into center' },
     ],
-    usedSfxFiles: ['cube-pop', 'cube-turn', 'cube-turn-alt', 'cube-land', 'scale-whoosh'],
+    usedSfxFiles: ['cube-pop', 'rubik-crank', 'cube-land', 'scale-whoosh'],
   },
   {
     id: 'prism',
@@ -78,8 +78,8 @@ export const TEMPLATES: TemplateSpec[] = [
     exportId: 'template-swiss',
     tagline: 'Flipped outer · Inner spawner · Scale-down',
     description:
-      'Outer border cubes flip into place first, the inner ring spins out from the center spawner, the center cube solves in 8 crisp moves (randomized 8–11 per project) with a visible fast bounce (4f up, 3f down), holds ~1s on the finished image, then smoothly scales all 25 cubes down into the center.',
-    duration: 8.3,
+      'Outer border cubes flip into place first, the inner ring spins out from the center spawner, the center cube solves in 8 crisp moves (randomized 8–11 per project) with a visible fast bounce (4f up, 3f down), holds 1.0s on the finished image, then takes 0.5s to scale all 25 cubes down into the empty tray.',
+    duration: 8.35,
     loopTailSec: 0.5,
     fps: 60,
     width: 1080,
@@ -103,10 +103,10 @@ export const TEMPLATES: TemplateSpec[] = [
       { id: 'outer', label: 'Outer Ring', start: 0.0, end: 2.6, color: '#2563EB', description: '16 border cubes flip into place' },
       { id: 'inner', label: 'Inner Ring', start: 2.6, end: 4.3, color: '#38BDF8', description: 'Center spawner flies out 8 inner cubes' },
       { id: 'solve', label: 'Center Solve', start: 4.3, end: 6.85, color: '#FACC15', description: '8 crisp turns (8–11 random) + visible bounce' },
-      { id: 'hold', label: 'Hold', start: 6.85, end: 7.8, color: '#22C55E', description: '0.95s full completed image hold' },
-      { id: 'tail', label: 'Scale-Down', start: 7.8, end: 8.3, color: '#475569', description: 'All 25 cubes scale down into center' },
+      { id: 'hold', label: 'Hold', start: 6.85, end: 7.85, color: '#22C55E', description: '1.0s full completed image hold' },
+      { id: 'tail', label: 'Scale-Down', start: 7.85, end: 8.35, color: '#475569', description: '0.5s scale-down into empty tray' },
     ],
-    usedSfxFiles: ['cube-pop', 'cube-turn', 'cube-turn-alt', 'cube-land', 'scale-whoosh'],
+    usedSfxFiles: ['cube-pop', 'rubik-crank', 'cube-land', 'scale-whoosh'],
   },
   {
     id: 'neon',
@@ -141,7 +141,7 @@ export const TEMPLATES: TemplateSpec[] = [
       { id: 'hold', label: 'Hold', start: 4.75, end: 5.7, color: '#22C55E', description: '0.95s full completed image hold' },
       { id: 'tail', label: 'Scale-Down', start: 5.7, end: 6.2, color: '#475569', description: 'All 25 cubes scale down into center' },
     ],
-    usedSfxFiles: ['cube-pop', 'cube-turn', 'cube-turn-alt', 'cube-land', 'scale-whoosh'],
+    usedSfxFiles: ['cube-pop', 'rubik-crank', 'cube-land', 'scale-whoosh'],
   },
 ];
 

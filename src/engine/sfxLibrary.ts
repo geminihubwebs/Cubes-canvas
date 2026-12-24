@@ -1,19 +1,12 @@
 import type { SfxAssetInfo, SfxCue, SfxFileId } from '../types/studio';
 
 export const SFX_ASSETS: Record<SfxFileId, SfxAssetInfo> = {
-  'cube-turn': {
-    id: 'cube-turn',
-    file: '/sfx/cube-turn.mp3',
-    title: 'Slice Turn Click',
-    role: 'Primary 90° center cube face rotation',
-    durationSec: 0.21,
-  },
-  'cube-turn-alt': {
-    id: 'cube-turn-alt',
-    file: '/sfx/cube-turn-alt.mp3',
-    title: 'Slice Turn Click (Alt)',
-    role: 'Alternating rotation click for natural feel',
-    durationSec: 0.21,
+  'rubik-crank': {
+    id: 'rubik-crank',
+    file: '/sfx/rubik-crank.mp3',
+    title: 'Rubik Crank',
+    role: 'Single 90° center cube solve rotation',
+    durationSec: 0.24,
   },
   'cube-pop': {
     id: 'cube-pop',
