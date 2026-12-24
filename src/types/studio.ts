@@ -59,7 +59,7 @@ export interface TemplateSpec {
   fps: 60;
   width: 1080;
   height: 1920;
-  endingStyle: 'Scale-Down Block' | 'Trapdoor Drop & Close' | 'Instant Pop-Out';
+  endingStyle: 'Uniform Scale-Down' | 'Scale-Down Block' | 'Trapdoor Drop & Close' | 'Instant Pop-Out';
   cameraBehavior: string;
   mockupImage: string;
   mockupLabel: string;

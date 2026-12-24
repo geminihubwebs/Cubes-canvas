@@ -35,7 +35,7 @@ export const SPEEDCUBE_COLORS = {
   blue: '#1870D8',   // Left (-X)
   white: '#F2F4F6',  // Accent / top fallback
   plastic: '#101214', // Matte dark-black plastic cubie body
-  tray: '#181C20',    // Matte charcoal-black tray box
+  tray: '#0D1014',    // Full-black tray box with subtle satin gloss
 } as const;
 
 export function getCubeSlotPosition(row: number, col: number): THREE.Vector3 {
@@ -477,7 +477,7 @@ function createSmoothTrayWallGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Glossy charcoal-black square open-top tray box (#181C20) with a seamless smooth-rounded
+ * Full-black square open-top tray box with a subtle satin-gloss sheen, seamless smooth-rounded
  * top bezel, flat bottom seated strictly at y = 0, and two hinged split bottom trapdoor flaps.
  */
 export function buildTrayBox(castShadow = true): TrayBoxInstance {
@@ -486,19 +486,20 @@ export function buildTrayBox(castShadow = true): TrayBoxInstance {
   const materials: THREE.Material[] = [];
 
   const wallMat = new THREE.MeshPhysicalMaterial({
-    color: SPEEDCUBE_COLORS.tray,
-    roughness: 0.24,
-    metalness: 0.18,
-    clearcoat: 0.58,
-    clearcoatRoughness: 0.18,
-    reflectivity: 0.72,
+    color: '#0D1014',
+    roughness: 0.30,
+    metalness: 0.14,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.30,
+    reflectivity: 0.58,
   });
   const innerFloorMat = new THREE.MeshPhysicalMaterial({
-    color: '#14181C',
-    roughness: 0.42,
-    metalness: 0.14,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.32,
+    color: '#0B0D11',
+    roughness: 0.36,
+    metalness: 0.12,
+    clearcoat: 0.30,
+    clearcoatRoughness: 0.34,
+    reflectivity: 0.48,
   });
   materials.push(wallMat, innerFloorMat);
 

@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// Parse CLI args: --project="<id>" --fps="60" --scale="1"
+// Parse CLI args: --project="<id>" --fps="60" --resolution="1080p" (also supports legacy --scale="1")
 function getArg(name, fallback = '') {
   const prefix = `--${name}=`;
   const hit = process.argv.find((a) => a.startsWith(prefix));
@@ -14,9 +14,24 @@ function getArg(name, fallback = '') {
   return fallback;
 }
 
+const RESOLUTION_MAP = {
+  '1080p': { width: 1080, height: 1920, label: '1080p' },
+  '720p': { width: 720, height: 1280, label: '720p' },
+  '360p': { width: 360, height: 640, label: '360p' },
+};
+
 const projectId = getArg('project');
 const fps = Math.max(15, Math.min(60, Number(getArg('fps', '60')) || 60));
-const scale = Math.max(0.25, Math.min(1, Number(getArg('scale', '1')) || 1));
+const resolutionArg = getArg('resolution').toLowerCase();
+const legacyScale = getArg('scale');
+const preset = RESOLUTION_MAP[resolutionArg];
+const stageWidth = preset
+  ? preset.width
+  : Math.round(1080 * Math.max(0.25, Math.min(1, Number(legacyScale || '1') || 1)) / 2) * 2;
+const stageHeight = preset
+  ? preset.height
+  : Math.round(1920 * Math.max(0.25, Math.min(1, Number(legacyScale || '1') || 1)) / 2) * 2;
+const resLabel = preset ? preset.label : `${stageWidth}x${stageHeight}`;
 
 if (!projectId) {
   console.error('Error: --project="<project_id>" is required.');
@@ -94,9 +109,6 @@ async function run() {
   const { server, port } = await startStaticServer();
   const baseUrl = `http://127.0.0.1:${port}/?export=${encodeURIComponent(projectId)}`;
   console.log(`[export] Serving dist on ${baseUrl}`);
-
-  const stageWidth = Math.round(1080 * scale / 2) * 2;
-  const stageHeight = Math.round(1920 * scale / 2) * 2;
 
   const browser = await chromium.launch({
     headless: true,
@@ -194,8 +206,11 @@ async function run() {
     const wavPath = path.join(tmpDir, 'sfx_mix.wav');
     fs.writeFileSync(wavPath, Buffer.from(wavBase64, 'base64'));
 
-    const mp4Path = path.join(outDir, `${safeName}_${fps}fps_${scale}x.mp4`);
-    const vfArgs = scale < 1 ? ['-vf', `scale=${stageWidth}:${stageHeight}:flags=lanczos`] : [];
+    const mp4Path = path.join(outDir, `${safeName}_${fps}fps_${resLabel}.mp4`);
+    const vfArgs =
+      stageWidth !== meta.width || stageHeight !== meta.height
+        ? ['-vf', `scale=${stageWidth}:${stageHeight}:flags=lanczos`]
+        : [];
 
     console.log(`[export] Encoding MP4 -> ${mp4Path}`);
     execFileSync(

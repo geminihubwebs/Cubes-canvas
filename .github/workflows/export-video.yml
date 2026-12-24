@@ -15,15 +15,15 @@ on:
         options:
           - "60"
           - "30"
-      scale:
-        description: "Resolution scale (1 = 1080x1920, 0.75 = 810x1440, 0.5 = 540x960)"
+      resolution:
+        description: "Output resolution (1080p = 1080x1920, 720p = 720x1280, 360p = 360x640)"
         required: true
-        default: "1"
+        default: "1080p"
         type: choice
         options:
-          - "1"
-          - "0.75"
-          - "0.5"
+          - "1080p"
+          - "720p"
+          - "360p"
 
 jobs:
   export:
@@ -63,12 +63,12 @@ jobs:
           node export.mjs \
             --project="${{ inputs.project_id }}" \
             --fps="${{ inputs.fps }}" \
-            --scale="${{ inputs.scale }}"
+            --resolution="${{ inputs.resolution }}"
 
       - name: Upload MP4 artifact
         uses: actions/upload-artifact@v7
         with:
-          name: cube-canvas-${{ inputs.project_id }}-${{ inputs.fps }}fps-${{ inputs.scale }}x
+          name: cube-canvas-${{ inputs.project_id }}-${{ inputs.fps }}fps-${{ inputs.resolution }}
           path: exports/*.mp4
           retention-days: 14
           if-no-files-found: error

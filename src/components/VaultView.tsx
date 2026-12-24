@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import {
   Box,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Home,
   Image as ImageIcon,
   Layers,
@@ -10,7 +12,8 @@ import {
 } from 'lucide-react';
 import { TEMPLATES, templateToPlayable } from '../templates';
 import { PROJECTS } from '../projects';
-import { MosaicStage, type MosaicStageHandle } from '../engine/MosaicStage';
+import { DEFAULT_TEMPLATE_CAMERAS } from '../engine/defaultCameras';
+import { MosaicStage, type CameraCoords, type MosaicStageHandle } from '../engine/MosaicStage';
 import { AssetInspector } from './AssetInspector';
 import type { PlayableItem, QualityMode, TemplateSpec, VaultTab } from '../types/studio';
 
@@ -78,8 +81,26 @@ function TemplatePlayableCard({
   const timeRef = useRef(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [freeCamera, setFreeCamera] = useState(false);
+  const [copiedCoords, setCopiedCoords] = useState(false);
+
+  const initialCam: CameraCoords =
+    template.id === 'prism'
+      ? {
+          pos: DEFAULT_TEMPLATE_CAMERAS.prism.lowPos,
+          target: DEFAULT_TEMPLATE_CAMERAS.prism.lowTarget,
+          fov: DEFAULT_TEMPLATE_CAMERAS.prism.fov,
+        }
+      : {
+          pos: DEFAULT_TEMPLATE_CAMERAS[template.id].pos,
+          target: DEFAULT_TEMPLATE_CAMERAS[template.id].target,
+          fov: DEFAULT_TEMPLATE_CAMERAS[template.id].fov,
+        };
+  const [camCoords, setCamCoords] = useState<CameraCoords>(initialCam);
+  const effectiveFreeCamera = isMounted && freeCamera;
 
   const handleStageTap = () => {
+    if (effectiveFreeCamera) return;
     if (!isMounted) {
       // Mount live 3D stage and start playing on first manual tap
       timeRef.current = 0;
@@ -98,6 +119,35 @@ function TemplatePlayableCard({
     });
   };
 
+  const handleToggleFreeCamera = () => {
+    const next = !effectiveFreeCamera;
+    setFreeCamera(next);
+    if (next) {
+      // Always pause playback immediately when Camera Free Mode turns on
+      setIsPlaying(false);
+      if (!isMounted) {
+        onActivate();
+      }
+    }
+  };
+
+  const formattedCoords = `${template.name} camera -> pos: [${camCoords.pos.join(', ')}], target: [${camCoords.target.join(', ')}], fov: ${camCoords.fov}`;
+
+  const handleCopyCoords = async () => {
+    try {
+      await navigator.clipboard.writeText(formattedCoords);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = formattedCoords;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedCoords(true);
+    window.setTimeout(() => setCopiedCoords(false), 1800);
+  };
+
   return (
     <article className="glass-card flex flex-col overflow-hidden rounded-[28px] p-4 sm:p-5">
       {/* Stage slot: invisible tap-to-play/pause/restart center target, NO auto-play, NO visible play badge */}
@@ -112,9 +162,11 @@ function TemplatePlayableCard({
             ref={stageRef}
             item={templateToPlayable(template)}
             timeRef={timeRef}
-            isPlaying={isPlaying}
+            isPlaying={effectiveFreeCamera ? false : isPlaying}
             qualityMode={qualityMode}
             loop={false}
+            freeCamera={effectiveFreeCamera}
+            onCameraChange={setCamCoords}
             onEnded={() => setIsPlaying(false)}
             onTogglePlay={handleStageTap}
             className="h-full w-full"
@@ -174,14 +226,87 @@ function TemplatePlayableCard({
           </CollapsibleDetails>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenInActive}
-          className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] px-5 py-3 text-sm font-semibold text-white transition-transform hover:brightness-110 active:scale-[0.98] cursor-pointer"
-        >
-          <span>Open in Active</span>
-          <ChevronRight className="h-4 w-4" />
-        </button>
+        <div className="mt-1 space-y-2.5">
+          {/* Gray-bordered Camera Free Mode button with yellow radio indicator */}
+          <div
+            className={`overflow-hidden rounded-2xl border transition-colors ${
+              effectiveFreeCamera
+                ? 'border-white/15 bg-white/[0.04]'
+                : 'border-white/12 bg-transparent hover:border-white/25'
+            }`}
+          >
+            <button
+              type="button"
+              role="switch"
+              aria-checked={effectiveFreeCamera}
+              onClick={handleToggleFreeCamera}
+              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-slate-200 transition-colors cursor-pointer"
+            >
+              <span
+                aria-hidden="true"
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                  effectiveFreeCamera ? 'border-[#FACC15]' : 'border-[#FACC15]/75'
+                }`}
+              >
+                {effectiveFreeCamera && <span className="h-2 w-2 rounded-full bg-[#FACC15]" />}
+              </span>
+              <span className="truncate">Camera Free Mode</span>
+            </button>
+
+            {effectiveFreeCamera && (
+              <div className="border-t border-white/10 px-4 py-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-slate-400">
+                    Drag to orbit · Scroll / pinch to zoom
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyCoords}
+                    aria-label={copiedCoords ? 'Copied coordinates' : 'Copy camera coordinates'}
+                    title={copiedCoords ? 'Copied' : 'Copy coordinates'}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#07090F]/50 text-slate-300 transition-colors hover:border-white/30 hover:text-white cursor-pointer"
+                  >
+                    {copiedCoords ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 rounded-xl border border-white/8 bg-[#07090F]/65 px-3 py-2 font-mono text-[11px] tabular-nums text-slate-200">
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-500">X</div>
+                    <div className="truncate text-white">{camCoords.pos[0].toFixed(2)}</div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-500">Y</div>
+                    <div className="truncate text-white">{camCoords.pos[1].toFixed(2)}</div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-slate-500">Z</div>
+                    <div className="truncate text-white">{camCoords.pos[2].toFixed(2)}</div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/8 bg-[#07090F]/65 px-3 py-2 font-mono text-[10px] leading-relaxed text-slate-300 break-words select-all">
+                  <div>
+                    <span className="text-slate-500">target:</span>{' '}
+                    [{camCoords.target.map((n) => n.toFixed(2)).join(', ')}]
+                  </div>
+                  <div>
+                    <span className="text-slate-500">fov:</span> {camCoords.fov.toFixed(1)}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenInActive}
+            className="flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] px-5 py-3 text-sm font-semibold text-white transition-transform hover:brightness-110 active:scale-[0.98] cursor-pointer"
+          >
+            <span>Open in Active</span>
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </article>
   );

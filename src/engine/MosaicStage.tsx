@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { PlayableItem, QualityMode } from '../types/studio';
 import {
@@ -22,6 +23,12 @@ export interface MosaicStageHandle {
   isReady: () => boolean;
 }
 
+export interface CameraCoords {
+  pos: [number, number, number];
+  target: [number, number, number];
+  fov: number;
+}
+
 interface MosaicStageProps {
   item: PlayableItem;
   timeRef: React.MutableRefObject<number>;
@@ -29,6 +36,8 @@ interface MosaicStageProps {
   qualityMode: QualityMode;
   forceFullQuality?: boolean;
   loop?: boolean;
+  freeCamera?: boolean;
+  onCameraChange?: (coords: CameraCoords) => void;
   onEnded?: () => void;
   onReady?: (choreography: CompiledChoreography) => void;
   onTogglePlay?: () => void;
@@ -57,6 +66,8 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     qualityMode,
     forceFullQuality = false,
     loop = true,
+    freeCamera = false,
+    onCameraChange,
     onEnded,
     onReady,
     onTogglePlay,
@@ -69,9 +80,15 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
   const choreoRef = useRef<CompiledChoreography | null>(null);
   const renderFrameFnRef = useRef<((sec: number) => void) | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const lastCamTargetRef = useRef<[number, number, number]>([0, 0.35, -0.05]);
+  const lastEmitMsRef = useRef(0);
   const isPlayingRef = useRef(isPlaying);
   const qualityRef = useRef(qualityMode);
   const loopRef = useRef(loop);
+  const freeCameraRef = useRef(freeCamera);
+  const onCameraChangeRef = useRef(onCameraChange);
   const onEndedRef = useRef(onEnded);
   const onReadyRef = useRef(onReady);
   const endedFiredRef = useRef(false);
@@ -82,8 +99,38 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
   isPlayingRef.current = isPlaying;
   qualityRef.current = qualityMode;
   loopRef.current = loop;
+  freeCameraRef.current = freeCamera;
+  onCameraChangeRef.current = onCameraChange;
   onEndedRef.current = onEnded;
   onReadyRef.current = onReady;
+
+  // Toggle OrbitControls live without tearing down WebGL context or losing paused frame
+  useEffect(() => {
+    const controls = controlsRef.current;
+    const cam = cameraRef.current;
+    if (!controls || !cam) return;
+    controls.enabled = freeCamera;
+    if (freeCamera) {
+      const [tx, ty, tz] = lastCamTargetRef.current;
+      controls.target.set(tx, ty, tz);
+      controls.update();
+      onCameraChangeRef.current?.({
+        pos: [
+          Number(cam.position.x.toFixed(2)),
+          Number(cam.position.y.toFixed(2)),
+          Number(cam.position.z.toFixed(2)),
+        ],
+        target: [
+          Number(controls.target.x.toFixed(2)),
+          Number(controls.target.y.toFixed(2)),
+          Number(controls.target.z.toFixed(2)),
+        ],
+        fov: Number(cam.fov.toFixed(1)),
+      });
+    } else if (readyRef.current && renderFrameFnRef.current) {
+      renderFrameFnRef.current(timeRef.current);
+    }
+  }, [freeCamera, timeRef]);
 
   useImperativeHandle(ref, () => ({
     setTime: (seconds: number) => {
@@ -122,6 +169,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 140);
     camera.position.set(0, 16.7, 8.2);
     camera.lookAt(0, 0.35, -0.05);
+    cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
       antialias: forceFullQuality ? true : !isSoftwareGl,
@@ -153,6 +201,42 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enabled = !forceFullQuality && freeCameraRef.current;
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enablePan = true;
+    controls.enableZoom = true;
+    controls.minDistance = 2.0;
+    controls.maxDistance = 42.0;
+    controls.target.set(0, 0.35, -0.05);
+    controlsRef.current = controls;
+
+    const emitCameraCoords = (force = false) => {
+      const now = performance.now();
+      if (!force && now - lastEmitMsRef.current < 40) return;
+      lastEmitMsRef.current = now;
+      onCameraChangeRef.current?.({
+        pos: [
+          Number(camera.position.x.toFixed(2)),
+          Number(camera.position.y.toFixed(2)),
+          Number(camera.position.z.toFixed(2)),
+        ],
+        target: [
+          Number(controls.target.x.toFixed(2)),
+          Number(controls.target.y.toFixed(2)),
+          Number(controls.target.z.toFixed(2)),
+        ],
+        fov: Number(camera.fov.toFixed(1)),
+      });
+    };
+    const onControlsChange = () => {
+      if (freeCameraRef.current) {
+        emitCameraCoords(false);
+      }
+    };
+    controls.addEventListener('change', onControlsChange);
+
     const onContextLost = (e: Event) => {
       e.preventDefault();
       setContextLost(true);
@@ -163,11 +247,11 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    // Environment reflection for subtle glossy sticker & beveled tray highlights
+    // Environment reflection for rich glossy piano-lacquer tray & sticker highlights
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.44;
+    scene.environmentIntensity = 0.48;
     pmremGenerator.dispose();
 
     // Calibrated overhead studio lighting (rich contrast, never blown out)
@@ -203,11 +287,15 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     });
     scene.add(studioEnv.group);
 
-    // Smooth-beveled glossy charcoal-black tray box seated flush at y = 0
+    // Full-black tray with subtle satin gloss seated flush at y = 0
     const tray = buildTrayBox(allowShadows);
+    // Rotate Prism's tray 90° so the LEFT and RIGHT trapdoor flaps swing downward
+    if (item.templateId === 'prism') {
+      tray.group.rotation.y = Math.PI / 2;
+    }
     scene.add(tray.group);
 
-    // Mosaic container (scales uniformly in Everest; drops straight through in Prism)
+    // Mosaic container (scales uniformly into center in Everest/Swiss/Neon; drops through in Prism)
     const mosaicGroup = new THREE.Group();
     scene.add(mosaicGroup);
 
@@ -217,11 +305,17 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
 
     const applyFrame = (seconds: number) => {
       const state = choreography.evaluate(seconds);
+      lastCamTargetRef.current = state.cameraTarget;
 
-      camera.position.set(state.cameraPos[0], state.cameraPos[1], state.cameraPos[2]);
-      camera.fov = state.cameraFov;
-      camera.lookAt(state.cameraTarget[0], state.cameraTarget[1], state.cameraTarget[2]);
-      camera.updateProjectionMatrix();
+      if (freeCameraRef.current && !forceFullQuality) {
+        controls.update();
+      } else {
+        camera.position.set(state.cameraPos[0], state.cameraPos[1], state.cameraPos[2]);
+        camera.fov = state.cameraFov;
+        camera.lookAt(state.cameraTarget[0], state.cameraTarget[1], state.cameraTarget[2]);
+        camera.updateProjectionMatrix();
+        controls.target.set(state.cameraTarget[0], state.cameraTarget[1], state.cameraTarget[2]);
+      }
 
       tray.setTrapdoorOpen(state.trapdoorOpen);
       const baseRefl = item.backdrop.reflectiveFloor ? 0.78 : 0.64;
@@ -308,6 +402,9 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
         readyRef.current = true;
         setLoadState('ready');
         applyFrame(timeRef.current);
+        if (freeCameraRef.current && !forceFullQuality) {
+          emitCameraCoords(true);
+        }
         onReadyRef.current?.(choreography);
 
         // If forceFullQuality (headless MP4 export), export script drives frames via setTime()
@@ -383,6 +480,8 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
       cancelAnimationFrame(rafId);
       clearTimeout(timerId);
       resizeObserver.disconnect();
+      controls.removeEventListener('change', onControlsChange);
+      controls.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
 
@@ -392,6 +491,8 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
       studioEnv.dispose();
       envTex.dispose();
       renderer.dispose();
+      controlsRef.current = null;
+      cameraRef.current = null;
       rendererRef.current = null;
       renderFrameFnRef.current = null;
       readyRef.current = false;
@@ -425,8 +526,8 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
         </div>
       )}
 
-      {/* Invisible tap-to-play/pause target — ZERO text overlays, badges, or chrome on the video stage */}
-      {onTogglePlay && !forceFullQuality && (
+      {/* Invisible tap-to-play/pause target — hidden when Camera Free Mode is active so drag/zoom works */}
+      {onTogglePlay && !forceFullQuality && !freeCamera && (
         <button
           type="button"
           onClick={onTogglePlay}

@@ -12,6 +12,7 @@ import {
 } from './seededRandom';
 import { CUBE_SIZE, TRAY_FLOOR_THICKNESS, getCubeSlotPosition } from './rubiksGeometry';
 import { buildSolvePlan, type SolvePlan } from './cubeMath';
+import { DEFAULT_TEMPLATE_CAMERAS } from './defaultCameras';
 
 export interface CubePose {
   visible: boolean;
@@ -108,14 +109,20 @@ function emptyCubes(): CubePose[] {
  * 1) Pops up straight along +Y into clear air above all neighbor cubes (zero X/Z drift, zero intersection)
  * 2) Stays elevated strictly while solving
  * 3) Slams straight down fast onto the rigid tray floor
- * 4) Quick micro bounce (~0.07s up + ~0.07s back down) settling flush at REST_CUBE_Y
+ * 4) Snappy, clearly visible rebound: 5 frames up (5/60s) + 4 frames down (4/60s) settling flush at REST_CUBE_Y
  */
+const BOUNCE_UP_DUR = 5 / 60;
+const BOUNCE_DOWN_DUR = 4 / 60;
+const BOUNCE_TOTAL_DUR = BOUNCE_UP_DUR + BOUNCE_DOWN_DUR;
+const SLAM_DUR = 0.14;
+const BOUNCE_HEIGHT = 0.52;
+
 function computeCenterCubeY(t: number, solveStart: number, solveEnd: number): number {
   const liftDur = 0.22;
-  const slamStart = solveEnd - 0.30;
-  const slamEnd = slamStart + 0.14; // Fast rigid drop
-  const bounceUpEnd = slamEnd + 0.08; // Quick small rebound upward
-  const bounceDownEnd = bounceUpEnd + 0.08; // Snap flush onto floor
+  const slamEnd = solveEnd - BOUNCE_TOTAL_DUR;
+  const slamStart = slamEnd - SLAM_DUR;
+  const bounceUpEnd = slamEnd + BOUNCE_UP_DUR;
+  const bounceDownEnd = solveEnd;
 
   if (t <= solveStart) return REST_CUBE_Y;
   if (t < solveStart + liftDur) {
@@ -126,30 +133,30 @@ function computeCenterCubeY(t: number, solveStart: number, solveEnd: number): nu
     return CENTER_SOLVE_LIFT_Y;
   }
   if (t < slamEnd) {
-    const p = clamp01((t - slamStart) / (slamEnd - slamStart));
+    const p = clamp01((t - slamStart) / SLAM_DUR);
     return lerp(CENTER_SOLVE_LIFT_Y, REST_CUBE_Y, easeInCubic(p));
   }
   if (t < bounceUpEnd) {
-    const p = clamp01((t - slamEnd) / (bounceUpEnd - slamEnd));
-    return REST_CUBE_Y + 0.16 * easeOutCubic(p);
+    const p = clamp01((t - slamEnd) / BOUNCE_UP_DUR);
+    return REST_CUBE_Y + BOUNCE_HEIGHT * easeOutCubic(p);
   }
   if (t < bounceDownEnd) {
-    const p = clamp01((t - bounceUpEnd) / (bounceDownEnd - bounceUpEnd));
-    return REST_CUBE_Y + 0.16 * (1 - easeInCubic(p));
+    const p = clamp01((t - bounceUpEnd) / BOUNCE_DOWN_DUR);
+    return REST_CUBE_Y + BOUNCE_HEIGHT * (1 - easeInCubic(p));
   }
   return REST_CUBE_Y;
 }
 
-/** Static high-angle front-elevated camera zoomed out cleanly for 9:16 vertical frame */
-const LOCKED_CAM_POS: [number, number, number] = [0, 16.7, 8.2];
-const LOCKED_CAM_TARGET: [number, number, number] = [0, 0.35, -0.05];
-const LOCKED_CAM_FOV = 36;
+/** Static high-angle front-elevated camera saved in defaultCameras.ts */
+const LOCKED_CAM_POS: [number, number, number] = DEFAULT_TEMPLATE_CAMERAS.everest.pos;
+const LOCKED_CAM_TARGET: [number, number, number] = DEFAULT_TEMPLATE_CAMERAS.everest.target;
+const LOCKED_CAM_FOV = DEFAULT_TEMPLATE_CAMERAS.everest.fov;
 
-/** Dynamic Prism camera endpoints zoomed out to reveal falling cubes & full tray */
-const PRISM_LOW_POS: [number, number, number] = [0, 10.2, 16.2];
-const PRISM_LOW_TARGET: [number, number, number] = [0, 1.35, 0.0];
-const PRISM_HIGH_POS: [number, number, number] = [0, 17.6, 7.6];
-const PRISM_HIGH_TARGET: [number, number, number] = [0, 0.35, 0.0];
+/** Dynamic Prism camera endpoints saved in defaultCameras.ts */
+const PRISM_LOW_POS: [number, number, number] = DEFAULT_TEMPLATE_CAMERAS.prism.lowPos;
+const PRISM_LOW_TARGET: [number, number, number] = DEFAULT_TEMPLATE_CAMERAS.prism.lowTarget;
+const PRISM_HIGH_POS: [number, number, number] = DEFAULT_TEMPLATE_CAMERAS.prism.highPos;
+const PRISM_HIGH_TARGET: [number, number, number] = DEFAULT_TEMPLATE_CAMERAS.prism.highTarget;
 
 function buildSpawnerChoreography(
   templateId: 'everest' | 'swiss',
@@ -197,7 +204,7 @@ function buildSpawnerChoreography(
 
   // Crisp fast solve moves finish right before the slam-down drop
   const movesTStart = solveStart + 0.24;
-  const movesTEnd = solveEnd - 0.34;
+  const movesTEnd = solveEnd - BOUNCE_TOTAL_DUR - SLAM_DUR - 0.03;
   const moveDur = (movesTEnd - movesTStart) / solvePlan.solveMoves.length;
   solvePlan.solveMoves.forEach((mv, idx) => {
     sfxCues.push({
@@ -209,29 +216,29 @@ function buildSpawnerChoreography(
     });
   });
 
-  // Rigid landing clack on slam impact + subtle bounce click
+  // Rigid landing clack on slam impact + crisp bounce settle
   sfxCues.push({
-    time: solveEnd - 0.16,
+    time: solveEnd - BOUNCE_TOTAL_DUR,
     file: 'cube-land',
-    volume: 0.62,
-    rate: 1.02,
+    volume: 0.72,
+    rate: 1.0,
     label: 'Center slam landing',
   });
   sfxCues.push({
     time: solveEnd - 0.01,
-    file: 'cube-turn',
-    volume: 0.28,
-    rate: 1.2,
+    file: 'cube-land',
+    volume: 0.44,
+    rate: 1.24,
     label: 'Rigid bounce settle',
   });
 
-  // Both Everest and Swiss now use an instant pop-out cut at loopTailStart
+  // Uniform 0.5s scale-down into center (instant pop-out disabled across all templates)
   sfxCues.push({
-    time: loopTailStart - 0.03,
-    file: 'mosaic-vanish',
-    volume: 0.72,
-    rate: 1.0,
-    label: 'Instant pop-out cut',
+    time: endingStart,
+    file: 'scale-whoosh',
+    volume: 0.74,
+    rate: 1.05,
+    label: 'Uniform scale-down ending',
   });
 
   sfxCues.sort((a, b) => a.time - b.time);
@@ -257,51 +264,73 @@ function buildSpawnerChoreography(
       };
     }
 
-    // 1. Outer Ring via center spawner
+    const swapRings = templateId === 'swiss';
+
+    const applyCenterSpawnerPose = (
+      target: { x: number; z: number },
+      p: number,
+      dir: number
+    ): CubePose => {
+      const flyP = easeInOutCubic(clamp01((p - 0.12) / 0.88));
+      const scaleP = easeOutBack(clamp01(p / 0.42), 1.15);
+      const spin = (1 - easeOutCubic(p)) * Math.PI * 2.2 * dir;
+      const lift = Math.sin(flyP * Math.PI) * 1.15;
+      return {
+        visible: true,
+        pos: [lerp(0, target.x, flyP), REST_CUBE_Y + 0.35 * (1 - flyP) + lift, lerp(0, target.z, flyP)],
+        rot: [spin * 0.55, spin, spin * 0.25],
+        scale: Math.max(0.08, scaleP),
+      };
+    };
+
+    const applyFlipInPlacePose = (
+      target: { x: number; z: number },
+      p: number,
+      i: number
+    ): CubePose => {
+      const ep = easeOutBack(p, 1.05);
+      const flip = (1 - easeOutCubic(p)) * Math.PI * 0.92;
+      return {
+        visible: true,
+        pos: [target.x, REST_CUBE_Y + (1 - easeOutCubic(p)) * 0.65, target.z],
+        rot: [flip * (i % 2 === 0 ? 1 : -1), 0, flip * (i % 2 === 0 ? 0.25 : -0.25)],
+        scale: Math.max(0.15, ep),
+      };
+    };
+
+    // 1. Outer Ring (Everest: center spawner fly-out; Swiss: swapped to flip-in-place)
     for (let i = 0; i < OUTER_RING_ORDER.length; i++) {
       const [row, col] = OUTER_RING_ORDER[i];
       const idx = createCubeSlotIndex(row, col);
       const tStart = outerStart + i * outerStep;
-      const tEnd = tStart + outerStep;
-      const target = getCubeSlotPosition(row, col);
-
-      if (t >= tEnd) {
-        cubes[idx] = { visible: true, pos: [target.x, REST_CUBE_Y, target.z], rot: [0, 0, 0], scale: 1 };
-      } else if (t >= tStart) {
-        const p = clamp01((t - tStart) / outerStep);
-        const flyP = easeInOutCubic(clamp01((p - 0.12) / 0.88));
-        const scaleP = easeOutBack(clamp01(p / 0.42), 1.15);
-        const spin = (1 - easeOutCubic(p)) * Math.PI * 2.2 * outerDirs[i];
-        const lift = Math.sin(flyP * Math.PI) * 1.15;
-        cubes[idx] = {
-          visible: true,
-          pos: [lerp(0, target.x, flyP), REST_CUBE_Y + 0.35 * (1 - flyP) + lift, lerp(0, target.z, flyP)],
-          rot: [spin * 0.55, spin, spin * 0.25],
-          scale: Math.max(0.08, scaleP),
-        };
-      }
-    }
-
-    // 2. Inner Ring fill
-    for (let i = 0; i < INNER_RING_ORDER.length; i++) {
-      const [row, col] = INNER_RING_ORDER[i];
-      const idx = createCubeSlotIndex(row, col);
-      const tStart = innerStart + i * innerStep;
-      const tEnd = tStart + innerStep * 1.12;
+      const tEnd = swapRings ? tStart + outerStep * 1.12 : tStart + outerStep;
       const target = getCubeSlotPosition(row, col);
 
       if (t >= tEnd) {
         cubes[idx] = { visible: true, pos: [target.x, REST_CUBE_Y, target.z], rot: [0, 0, 0], scale: 1 };
       } else if (t >= tStart) {
         const p = clamp01((t - tStart) / (tEnd - tStart));
-        const ep = easeOutBack(p, 1.05);
-        const flip = (1 - easeOutCubic(p)) * Math.PI * 0.92;
-        cubes[idx] = {
-          visible: true,
-          pos: [target.x, REST_CUBE_Y + (1 - easeOutCubic(p)) * 0.65, target.z],
-          rot: [flip * (i % 2 === 0 ? 1 : -1), 0, flip * (i % 2 === 0 ? 0.25 : -0.25)],
-          scale: Math.max(0.15, ep),
-        };
+        cubes[idx] = swapRings
+          ? applyFlipInPlacePose(target, p, i)
+          : applyCenterSpawnerPose(target, p, outerDirs[i]);
+      }
+    }
+
+    // 2. Inner Ring (Everest: flip-in-place; Swiss: swapped to center spawner fly-out)
+    for (let i = 0; i < INNER_RING_ORDER.length; i++) {
+      const [row, col] = INNER_RING_ORDER[i];
+      const idx = createCubeSlotIndex(row, col);
+      const tStart = innerStart + i * innerStep;
+      const tEnd = swapRings ? tStart + innerStep : tStart + innerStep * 1.12;
+      const target = getCubeSlotPosition(row, col);
+
+      if (t >= tEnd) {
+        cubes[idx] = { visible: true, pos: [target.x, REST_CUBE_Y, target.z], rot: [0, 0, 0], scale: 1 };
+      } else if (t >= tStart) {
+        const p = clamp01((t - tStart) / (tEnd - tStart));
+        cubes[idx] = swapRings
+          ? applyCenterSpawnerPose(target, p, outerDirs[i % outerDirs.length])
+          : applyFlipInPlacePose(target, p, i);
       }
     }
 
@@ -336,10 +365,15 @@ function buildSpawnerChoreography(
       }
     }
 
-    // 4. Both Everest & Swiss vanish cleanly at loopTailStart (0.5s before end)
-    const mosaicScale = 1;
+    // 4. All 25 cubes smoothly scale down together into center over final 0.5s before video end
+    let mosaicScale = 1;
     const mosaicOffsetY = 0;
-    const mosaicVisible = t < loopTailStart;
+    let mosaicVisible = true;
+    if (t >= endingStart) {
+      const p = clamp01((t - endingStart) / Math.max(0.05, loopTailStart - endingStart));
+      mosaicScale = Math.max(0.001, 1 - easeInCubic(p));
+      mosaicVisible = p < 0.99;
+    }
 
     return {
       cameraPos: LOCKED_CAM_POS,
@@ -504,8 +538,9 @@ function buildNeonChoreography(seed: number): CompiledChoreography {
   const spiralStart = 0.1;
   const spiralEnd = 2.2;
   const solveStart = 2.2;
-  const solveEnd = 7.8; // Crisp 20-move solve + slam bounce
-  const loopTailStart = 8.8; // Exact 1.0s completed image hold!
+  const solveEnd = 7.85; // Crisp 20-move solve + visible 5f/4f slam bounce
+  const endingStart = 8.8; // 0.95s finished image hold -> 0.5s uniform scale-down into center
+  const loopTailStart = 9.26;
 
   const solvePlan = buildSolvePlan(seed, 20);
   const sfxCues: SfxCue[] = [];
@@ -522,7 +557,7 @@ function buildNeonChoreography(seed: number): CompiledChoreography {
   });
 
   const mStart = solveStart + 0.24;
-  const mEnd = solveEnd - 0.34;
+  const mEnd = solveEnd - BOUNCE_TOTAL_DUR - SLAM_DUR - 0.03;
   const moveDur = (mEnd - mStart) / solvePlan.solveMoves.length;
   solvePlan.solveMoves.forEach((mv, idx) => {
     sfxCues.push({
@@ -535,26 +570,26 @@ function buildNeonChoreography(seed: number): CompiledChoreography {
   });
 
   sfxCues.push({
-    time: solveEnd - 0.16,
+    time: solveEnd - BOUNCE_TOTAL_DUR,
     file: 'cube-land',
-    volume: 0.62,
-    rate: 1.02,
+    volume: 0.72,
+    rate: 1.0,
     label: 'Center slam landing',
   });
   sfxCues.push({
     time: solveEnd - 0.01,
-    file: 'cube-turn',
-    volume: 0.28,
-    rate: 1.2,
+    file: 'cube-land',
+    volume: 0.44,
+    rate: 1.24,
     label: 'Rigid bounce settle',
   });
 
   sfxCues.push({
-    time: loopTailStart - 0.03,
-    file: 'mosaic-vanish',
-    volume: 0.7,
-    rate: 1.0,
-    label: 'Instant pop-out cut',
+    time: endingStart,
+    file: 'scale-whoosh',
+    volume: 0.74,
+    rate: 1.05,
+    label: 'Uniform scale-down ending',
   });
 
   sfxCues.sort((a, b) => a.time - b.time);
@@ -632,14 +667,22 @@ function buildNeonChoreography(seed: number): CompiledChoreography {
       }
     }
 
+    let mosaicScale = 1;
+    let mosaicVisible = true;
+    if (t >= endingStart) {
+      const p = clamp01((t - endingStart) / Math.max(0.05, loopTailStart - endingStart));
+      mosaicScale = Math.max(0.001, 1 - easeInCubic(p));
+      mosaicVisible = p < 0.99;
+    }
+
     return {
       cameraPos: LOCKED_CAM_POS,
       cameraTarget: LOCKED_CAM_TARGET,
       cameraFov: LOCKED_CAM_FOV,
       cubes,
-      mosaicScale: 1,
+      mosaicScale,
       mosaicOffsetY: 0,
-      mosaicVisible: true,
+      mosaicVisible,
       trapdoorOpen: 0,
       reflectionOpacity: 0,
       centerSolve,
@@ -656,9 +699,9 @@ export function compileChoreography(templateId: TemplateId, seed: number): Compi
   const everestMoveCount = seed === 40821 ? 9 : 8 + (Math.abs(seed) % 4);
   switch (templateId) {
     case 'everest':
-      return buildSpawnerChoreography('everest', seed, 8.3, 2.6, 4.3, 4.3, 6.8, 7.8, 7.8, everestMoveCount);
+      return buildSpawnerChoreography('everest', seed, 8.3, 2.6, 4.3, 4.3, 6.85, 7.8, 8.26, everestMoveCount);
     case 'swiss':
-      return buildSpawnerChoreography('swiss', seed, 8.9, 2.6, 4.3, 4.3, 7.4, 8.4, 8.4, 13);
+      return buildSpawnerChoreography('swiss', seed, 8.9, 2.6, 4.3, 4.3, 7.45, 8.4, 8.86, 13);
     case 'prism':
       return buildPrismChoreography(seed);
     case 'neon':

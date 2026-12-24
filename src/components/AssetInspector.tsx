@@ -89,7 +89,7 @@ export function AssetInspector({
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.44;
+    scene.environmentIntensity = 0.48;
     pmrem.dispose();
 
     const controls = new OrbitControls(camera, renderer.domElement);
