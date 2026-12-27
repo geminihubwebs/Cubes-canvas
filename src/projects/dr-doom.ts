@@ -27,19 +27,19 @@ export const drDoomProject: ProjectSpec = {
   notes: 'Bottom-only 1:1 crop preserving the full hood and face. Dark emerald green backdrop and floor sampled from the uploaded portrait.',
   socialCopy: {
     tiktokCaptions: [
-      "Watching Doctor Doom appear one Rubik's cube spin at a time hits different. Wait for that 10-move center solve and spiral vanish. #cubecanvas #drdoom #rubikscube #avengers #satisfying",
-      "Built Doctor Doom out of 25 Rubik's cubes—every piece snaps in before the floating cube solves itself in 10 clean turns. #cubecanvas #doctordoom #rubiksmosaic #marvel #oddlysatisfying",
-      "Emerald hood, intense stare, and a 10-move Rubik's cube finish you won't stop replaying. Watch the full loop vanish outward. #cubecanvas #drdoom #cubemosaic #avengersdoomsday #satisfyingvideo",
+      "Watching Doctor Doom come together as the center Rubik's cube solves itself hits different. Who should we do next? #cubecanvas #drdoom #rubikscube #avengers #satisfying",
+      "Wait for the center cube to finish solving Doctor Doom—so clean. Could watch this loop all day. #cubecanvas #doctordoom #rubiksmosaic #marvel #oddlysatisfying",
+      "Dr. Doom in dark emerald, and that Rubik's cube finish is ridiculously satisfying. What do you think? #cubecanvas #drdoom #cubemosaic #avengersdoomsday #satisfyingvideo",
     ],
     youtubeTitles: [
-      "Dr. Doom Built From 25 Rubik's Cubes (10-Move Solve) #shorts",
+      "Dr. Doom Rubik's Cube Mosaic Reveal #shorts",
       "Wait For The Center Cube To Solve Dr. Doom #rubikscube",
-      "Satisfying Dr. Doom Rubik's Cube Mosaic Reveal #doctordoom",
+      "Satisfying Dr. Doom Rubik's Cube Finish #doctordoom",
     ],
     youtubeDescriptions: [
-      "25 Rubik's cubes spiral into the tray before the center cube hovers and solves Dr. Doom in 10 crisp moves. Who should we build next? Comment below! #cubecanvas #drdoom #rubikscube #avengers #shorts",
-      "From an empty tray to Dr. Doom's emerald gaze—watch every twist of the 10-move center solve lock the portrait together. Would you try solving this? Drop a comment! #cubecanvas #doctordoom #rubiksmosaic #marvel #satisfying",
-      "Satisfying spiral build, hovering 10-move Rubik's cube finish, and outward vanish bringing Dr. Doom to life in dark emerald. Rate this mosaic 1–10 in the comments! #cubecanvas #drdoom #cubemosaic #avengersdoomsday #oddlysatisfying",
+      "Bringing Dr. Doom to life with Rubik's cubes—wait for the center cube to click into place at the end. Who should we make next? Comment below! #cubecanvas #drdoom #rubikscube #avengers #shorts",
+      "Watch the center cube solve itself and lock Dr. Doom's portrait together. Would you try making this? Drop a comment! #cubecanvas #doctordoom #rubiksmosaic #marvel #satisfying",
+      "That ending solve bringing Dr. Doom together in emerald green is pure satisfaction. Rate this one 1–10 in the comments! #cubecanvas #drdoom #cubemosaic #avengersdoomsday #oddlysatisfying",
     ],
   },
 };

@@ -18,6 +18,9 @@ export const TEMPLATE_DEFAULT_SEEDS = {
 
 /**
  * Standing rules for bespoke social copy attached to every created project (never templates):
+ * - Tone: casual, natural, human-sounding — NEVER mention cube counts (e.g. "25 cubes")
+ *   or solve move counts (e.g. "10 moves", "9-move solve"). Still okay to mention the
+ *   center cube, Rubik's cube solving, or the reveal naturally.
  * - TikTok captions: 3 distinct options about both the image & Rubik's cube solving,
  *   each with EXACTLY 5 lowercase hashtags always including `#cubecanvas`.
  * - YouTube titles: 3 distinct Shorts-length options about both the image & Rubik's cube solving,
@@ -36,6 +39,9 @@ export const SOCIAL_COPY_RULES = {
   youtubeHashtagsPerDescription: 5,
   lowercaseHashtagsOnly: true,
   pairedTitleDescriptions: true,
+  noCubeCounts: true,
+  noMoveCounts: true,
+  casualToneOnly: true,
 } as const;
 
 export const CANONICAL_OUTER_RING: Array<[number, number]> = [
