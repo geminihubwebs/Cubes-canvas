@@ -249,15 +249,12 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
     scene.environment = envTex;
     scene.environmentIntensity = 0.78;
 
-    // Enclosed wide 4-wall curved-cove studio cyclorama (left, right, front, back — zero void!)
-    const studioEnv = buildAtlasStudioEnvironment(
-      item.backdrop,
-      forceFullQuality ? 768 : isSoftwareGl ? 256 : 512
-    );
+    // Wide seamless 360° round cyclorama where floor and wall are one continuous curved mesh
+    const studioEnv = buildAtlasStudioEnvironment(item.backdrop);
     scene.add(studioEnv.group);
 
-    // Tall articulated brushed-aluminum laptop riser stand elevating the easel far off the floor
-    const stand = buildLaptopRiserStand();
+    // Tall articulated dark metallic laptop riser stand matched to the backdrop color
+    const stand = buildLaptopRiserStand(item.backdrop);
     scene.add(stand.root);
 
     // Modular matte charcoal-black 9×16 easel board seated securely inside the stand hooks

@@ -47,8 +47,8 @@ export const DEFAULT_TEMPLATE_CAMERAS: {
     fov: 38,
   },
   atlas: {
-    pos: [0, 12.6, 31.5],
-    target: [0, 11.4, -2.0],
+    pos: [0, 12.6, 24.4],
+    target: [0, 12.15, -1.65],
     fov: 42,
   },
 };

@@ -151,7 +151,7 @@ export function AssetInspector({
     controls.minDistance =
       assetKind === 'mosaic' ? 1.5 : isAtlasAsset ? 6.0 : 4.2;
     controls.maxDistance =
-      assetKind === 'mosaic' ? 5.5 : assetKind === 'atlas-studio' ? 60 : isAtlasAsset ? 48 : 22;
+      assetKind === 'mosaic' ? 5.5 : assetKind === 'atlas-studio' ? 72 : isAtlasAsset ? 48 : 22;
     if (assetKind === 'atlas-stand') controls.target.set(0, 2.7, -1.2);
     else if (assetKind === 'atlas-easel') controls.target.set(0, 10.5, -1.0);
     else if (assetKind === 'atlas-studio') controls.target.set(0, 7.5, -1.5);
@@ -268,9 +268,9 @@ export function AssetInspector({
         floorMat.dispose();
       };
     } else if (assetKind === 'atlas-studio') {
-      const env = buildAtlasStudioEnvironment(atlasPresetRef.current, 256);
+      const env = buildAtlasStudioEnvironment(atlasPresetRef.current);
       scene.add(env.group);
-      const stand = buildLaptopRiserStand();
+      const stand = buildLaptopRiserStand(atlasPresetRef.current);
       const easel = buildAtlasEaselBoard();
       stand.boardMount.add(easel.group);
       stand.setTilt((LF_REST_TILT_DEG * Math.PI) / 180);
@@ -280,6 +280,7 @@ export function AssetInspector({
         const p = atlasPresetRef.current;
         scene.background = new THREE.Color(p.topHex);
         env.updateBackdrop(p);
+        stand.setBackdropColor(p);
       };
       applyUpdates();
       updateSceneRef.current = applyUpdates;

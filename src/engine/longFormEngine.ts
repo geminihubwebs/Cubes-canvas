@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { StudioBackdrop } from '../types/studio';
 import {
   CUBIE_SIZE,
@@ -172,47 +171,82 @@ export interface LaptopRiserStandRig {
   deckPivot: THREE.Group;  // Hinged at (0, LF_STAND_MOUNT_Y, 0); tilts backward 0° -> 16°
   boardMount: THREE.Group; // Plug-in slot on the upper deck directly inside the front retention hooks
   setTilt: (tiltRad: number) => void;
+  setBackdropColor: (backdrop: StudioBackdrop) => void;
   dispose: () => void;
 }
 
+const DEFAULT_ATLAS_STAND_BACKDROP: StudioBackdrop = {
+  name: 'Iron Man Red',
+  topHex: '#7A1414',
+  bottomHex: '#B52222',
+  reflectiveFloor: true,
+};
+
 /**
- * Builds a tall, engineered brushed-aluminum dual-arm laptop riser stand inspired by the
+ * Derives a deep dark anodized metallic stand color matching the active studio backdrop hue,
+ * tuned significantly darker than the floor so the stand pops crisply off the ground while
+ * gleaming with subtle metallic highlights in that same hue family.
+ */
+function deriveStandMetallicColors(backdrop: StudioBackdrop): {
+  bodyColor: THREE.Color;
+  pinColor: THREE.Color;
+} {
+  const top = new THREE.Color(backdrop.topHex);
+  const bot = new THREE.Color(backdrop.bottomHex);
+  const topHsl = { h: 0, s: 0, l: 0 };
+  const botHsl = { h: 0, s: 0, l: 0 };
+  top.getHSL(topHsl);
+  bot.getHSL(botHsl);
+
+  const avgL = (topHsl.l + botHsl.l) * 0.5;
+  const hue = topHsl.h;
+  const isNeutral = topHsl.s < 0.08 && botHsl.s < 0.08;
+
+  // Darker backdrop -> near-black tinted metal; brighter backdrop -> deep dark anodized metal
+  const bodyL = isNeutral
+    ? Math.min(0.18, Math.max(0.055, avgL * 0.25))
+    : Math.min(0.145, Math.max(0.065, avgL * 0.36));
+  const bodyS = isNeutral ? Math.min(0.14, topHsl.s) : Math.min(0.86, Math.max(0.55, topHsl.s * 1.08));
+
+  const bodyColor = new THREE.Color().setHSL(hue, bodyS, bodyL);
+  const pinColor = new THREE.Color().setHSL(hue, bodyS * 0.45, Math.min(0.32, bodyL + 0.14));
+  return { bodyColor, pinColor };
+}
+
+/**
+ * Builds a tall, engineered dark metallic dual-arm laptop riser stand inspired by the
  * user's reference photo:
- * - Wide open-frame beveled aluminum base plate resting flush on y = 0 with rubber feet
+ * - Wide open-frame beveled metallic base plate resting flush on y = 0 with rubber feet
  * - Twin tall angled beveled lift arms with machined hinge knuckles lifting the easel far off the floor
- * - Center front folding auxiliary support arm with rubber-padded brace
- * - Tilting ventilated dual-fan upper cradle deck with dark silicone anti-slip strips
+ * - Sleek solid beveled upper cradle deck with dark silicone anti-slip strips
  * - Dual curved front retention hooks securely holding the bottom ledge of the tall easel
  */
-export function buildLaptopRiserStand(): LaptopRiserStandRig {
+export function buildLaptopRiserStand(
+  initialBackdrop: StudioBackdrop = DEFAULT_ATLAS_STAND_BACKDROP
+): LaptopRiserStandRig {
   const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
 
   const brushedAlumMat = new THREE.MeshPhysicalMaterial({
-    color: '#D2D6DC',
-    metalness: 0.88,
+    color: '#3E0606',
+    metalness: 0.9,
     roughness: 0.24,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.22,
-    reflectivity: 0.85,
+    clearcoat: 0.58,
+    clearcoatRoughness: 0.18,
+    reflectivity: 0.88,
   });
   const chromePinMat = new THREE.MeshStandardMaterial({
-    color: '#ECEFF4',
-    metalness: 0.96,
-    roughness: 0.14,
+    color: '#6E2B2B',
+    metalness: 0.94,
+    roughness: 0.18,
   });
   const rubberMat = new THREE.MeshStandardMaterial({
     color: '#1A1D22',
     metalness: 0.05,
     roughness: 0.82,
   });
-  const grilleDarkMat = new THREE.MeshStandardMaterial({
-    color: '#121519',
-    metalness: 0.26,
-    roughness: 0.56,
-  });
-  mats.push(brushedAlumMat, chromePinMat, rubberMat, grilleDarkMat);
+  mats.push(brushedAlumMat, chromePinMat, rubberMat);
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
@@ -309,52 +343,22 @@ export function buildLaptopRiserStand(): LaptopRiserStandRig {
   addStrutBetween(rearLowerMidL, braceL, 0.24, 0.22, chromePinMat);
   addStrutBetween(rearLowerMidR, braceR, 0.24, 0.22, chromePinMat);
 
-  // 3. Center front auxiliary support strut (homage to reference phone/front kickstand cradle)
-  const auxBase = new THREE.Vector3(0, LF_STAND_BASE_H + 0.2, 0.72);
-  const auxMid = new THREE.Vector3(0, LF_STAND_MOUNT_Y * 0.56, 1.18);
-  addHinge(auxBase, 0.85);
-  addStrutBetween(auxBase, auxMid, 0.48, 0.24, brushedAlumMat);
-
-  const auxPadGeo = trackGeo(new RoundedBoxGeometry(2.1, 1.65, 0.14, 2, 0.04));
-  const auxPad = new THREE.Mesh(auxPadGeo, brushedAlumMat);
-  auxPad.position.set(0, LF_STAND_MOUNT_Y * 0.56 + 0.12, 1.38);
-  auxPad.rotation.x = -0.52;
-  root.add(auxPad);
-
-  const auxRubberGeo = trackGeo(new RoundedBoxGeometry(1.75, 0.92, 0.06, 2, 0.02));
-  const auxRubber = new THREE.Mesh(auxRubberGeo, rubberMat);
-  auxRubber.position.set(0, 0.22, 0.085);
-  auxPad.add(auxRubber);
-
-  // Small rubberized stopper hooks on bottom edge of front auxiliary cradle
-  const auxHookGeo = trackGeo(new RoundedBoxGeometry(0.32, 0.18, 0.36, 2, 0.04));
-  for (const hx of [-0.62, 0.62]) {
-    const hk = new THREE.Mesh(auxHookGeo, rubberMat);
-    hk.position.set(hx, -0.78, 0.22);
-    auxPad.add(hk);
-  }
-
-  // 4. Elevated tilting upper cradle deck (rotates around (0, LF_STAND_MOUNT_Y, 0))
+  // 3. Elevated tilting upper cradle deck (rotates around (0, LF_STAND_MOUNT_Y, 0))
+  // Sleek solid beveled aluminum deck — NO phone stand, NO cooling fans!
   const deckPivot = new THREE.Group();
   deckPivot.position.set(0, LF_STAND_MOUNT_Y, 0);
   root.add(deckPivot);
 
   const deckW = 9.0;
   const deckD = 4.2;
-  const deckThick = 0.2;
-  // Open-frame aluminum deck lying right underneath the easel's bottom & back support zone
+  const deckThick = 0.22;
   const deckGroup = new THREE.Group();
-  // Tilt deck back steeply so it forms a sleek angled cradle seat under the easel!
   deckGroup.position.set(0, -0.1, -0.55);
   deckPivot.add(deckGroup);
 
-  const deckPlateGeo = trackGeo(
-    createRoundedCutoutPlateGeometry(deckW, deckD, deckThick, 0.42, [
-      { cx: 0, cz: 0.2, w: 6.1, d: 2.35, r: 0.2 },
-    ])
-  );
+  const deckPlateGeo = trackGeo(new RoundedBoxGeometry(deckW, deckThick, deckD, 3, 0.06));
   const deckPlate = new THREE.Mesh(deckPlateGeo, brushedAlumMat);
-  deckPlate.position.set(0, -deckThick, 0);
+  deckPlate.position.set(0, -deckThick / 2, 0);
   deckGroup.add(deckPlate);
 
   // Dark silicone anti-slip strips along left and right rails of the cradle deck
@@ -365,35 +369,11 @@ export function buildLaptopRiserStand(): LaptopRiserStandRig {
     deckGroup.add(strip);
   }
 
-  // Central dark dual-fan ventilated cooling module (rich mechanical accent inspired by reference)
-  const fanHousingGeo = trackGeo(new RoundedBoxGeometry(6.05, 0.22, 2.28, 2, 0.04));
-  const fanHousing = new THREE.Mesh(fanHousingGeo, grilleDarkMat);
-  fanHousing.position.set(0, -0.1, 0.2);
-  deckGroup.add(fanHousing);
-
-  const fanRimGeo = trackGeo(new THREE.RingGeometry(0.76, 0.88, 24));
-  fanRimGeo.rotateX(-Math.PI / 2);
-  const fanHubGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 20));
-  const fanBladeGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.025, 0.54));
-
-  for (const fx of [-1.45, 1.45]) {
-    const fanUnit = new THREE.Group();
-    fanUnit.position.set(fx, 0.025, 0.2);
-    const rim = new THREE.Mesh(fanRimGeo, chromePinMat);
-    rim.position.y = 0.01;
-    fanUnit.add(rim);
-    const hub = new THREE.Mesh(fanHubGeo, brushedAlumMat);
-    fanUnit.add(hub);
-    for (let b = 0; b < 9; b++) {
-      const ang = (b / 9) * Math.PI * 2;
-      const blade = new THREE.Mesh(fanBladeGeo, grilleDarkMat);
-      blade.position.set(Math.sin(ang) * 0.48, 0.005, Math.cos(ang) * 0.48);
-      blade.rotation.y = ang + 0.42;
-      blade.rotation.z = 0.25;
-      fanUnit.add(blade);
-    }
-    deckGroup.add(fanUnit);
-  }
+  // Subtle center matte silicone rest pad strip for tactile aluminum/rubber contrast
+  const centerPadGeo = trackGeo(new RoundedBoxGeometry(5.6, 0.045, deckD * 0.56, 2, 0.02));
+  const centerPad = new THREE.Mesh(centerPadGeo, rubberMat);
+  centerPad.position.set(0, 0.026, 0.15);
+  deckGroup.add(centerPad);
 
   // Dual curved rubber-tipped front retention hooks wrapping cleanly in front of the easel ledge
   const hookArmGeo = trackGeo(new RoundedBoxGeometry(0.68, 0.16, 1.65, 2, 0.04));
@@ -426,6 +406,13 @@ export function buildLaptopRiserStand(): LaptopRiserStandRig {
   const boardMount = new THREE.Group();
   deckPivot.add(boardMount);
 
+  const setBackdropColor = (backdrop: StudioBackdrop) => {
+    const { bodyColor, pinColor } = deriveStandMetallicColors(backdrop);
+    brushedAlumMat.color.copy(bodyColor);
+    chromePinMat.color.copy(pinColor);
+  };
+  setBackdropColor(initialBackdrop);
+
   const setTilt = (tiltRad: number) => {
     // Tilt easel & cradle deck backward cleanly around X at (0, LF_STAND_MOUNT_Y, 0)
     deckPivot.rotation.x = tiltRad * -1;
@@ -437,6 +424,7 @@ export function buildLaptopRiserStand(): LaptopRiserStandRig {
     deckPivot,
     boardMount,
     setTilt,
+    setBackdropColor,
     dispose: () => {
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
@@ -518,43 +506,6 @@ export function buildAtlasEaselBoard(): EaselBoardRig {
   };
 }
 
-/**
- * Soft radial fade shader for subtle glossy reflection across the wide curved-cove studio floor.
- */
-const STUDIO_FLOOR_REFLECTOR_SHADER = {
-  name: 'AtlasStudioFloorReflectorShader',
-  uniforms: {
-    color: { value: null },
-    tDiffuse: { value: null },
-    textureMatrix: { value: null },
-    uOpacity: { value: 0.22 },
-  },
-  vertexShader: /* glsl */ `
-    uniform mat4 textureMatrix;
-    varying vec4 vUv;
-    varying vec2 vPlaneUv;
-    void main() {
-      vUv = textureMatrix * vec4(position, 1.0);
-      vPlaneUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform vec3 color;
-    uniform sampler2D tDiffuse;
-    uniform float uOpacity;
-    varying vec4 vUv;
-    varying vec2 vPlaneUv;
-    void main() {
-      vec4 refl = texture2DProj(tDiffuse, vUv);
-      vec2 centered = (vPlaneUv - vec2(0.5)) * 2.0;
-      float radial = 1.0 - smoothstep(0.22, 0.96, length(centered));
-      float alpha = radial * uOpacity;
-      gl_FragColor = vec4(refl.rgb * color, alpha);
-    }
-  `,
-};
-
 /** Generates a soft radial grounded contact shadow texture for pure-IBL lighting */
 function createContactShadowTexture(): THREE.CanvasTexture {
   const size = 256;
@@ -562,9 +513,9 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.48);
-  grad.addColorStop(0, 'rgba(0,0,0,0.62)');
-  grad.addColorStop(0.55, 'rgba(0,0,0,0.28)');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.06, size / 2, size / 2, size * 0.48);
+  grad.addColorStop(0, 'rgba(0,0,0,0.52)');
+  grad.addColorStop(0.52, 'rgba(0,0,0,0.22)');
   grad.addColorStop(1, 'rgba(0,0,0,0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
@@ -574,103 +525,39 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates an enclosed, seamless 360° 4-wall curved-cove studio cyclorama geometry:
- * Wide flat floor blending smoothly up through rounded cove corners into ALL 4 walls
- * (left, right, front, and back) so zero void is ever visible from any camera angle!
+ * Generates ONE single continuous, completely round 360° studio cyclorama (floor + curved cove + wall):
+ * Flat circular floor (radius 82) curving seamlessly up through a huge rounded cove fillet (radius 26)
+ * into a tall seamless circular wall rising to y = 98 — zero corners, zero triangles, zero separate planes!
  */
-function buildSeamlessCoveRoomGeometry(
-  halfFloor = 52,
-  coveRadius = 15,
-  wallHeight = 62,
-  gridSegs = 64
+function buildRoundCycloramaGeometry(
+  flatFloorRadius = 82,
+  coveRadius = 26,
+  wallHeight = 98,
+  radialSegs = 96,
+  coveSegs = 28
 ): THREE.BufferGeometry {
-  const verts: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
+  const pts: THREE.Vector2[] = [];
+  // Inner center to edge of wide flat floor
+  pts.push(new THREE.Vector2(0.0, 0.0));
+  pts.push(new THREE.Vector2(flatFloorRadius * 0.35, 0.0));
+  pts.push(new THREE.Vector2(flatFloorRadius * 0.72, 0.0));
+  pts.push(new THREE.Vector2(flatFloorRadius, 0.0));
 
-  // Map grid parameter u, v in [-1..1] across floor + curved cove + vertical wall rise
-  const totalSpan = halfFloor + coveRadius + wallHeight;
-
-  const mapAxis = (s: number): { coord: number; rise: number; coveT: number } => {
-    const abs = Math.abs(s) * totalSpan;
-    const sign = s < 0 ? -1 : 1;
-    if (abs <= halfFloor) {
-      return { coord: sign * abs, rise: 0, coveT: 0 };
-    }
-    const beyond = abs - halfFloor;
-    const arcLen = (Math.PI / 2) * coveRadius;
-    if (beyond <= arcLen) {
-      const theta = beyond / coveRadius;
-      return {
-        coord: sign * (halfFloor + coveRadius * Math.sin(theta)),
-        rise: coveRadius * (1 - Math.cos(theta)),
-        coveT: beyond / arcLen,
-      };
-    }
-    const wallY = coveRadius + (beyond - arcLen);
-    return {
-      coord: sign * (halfFloor + coveRadius),
-      rise: wallY,
-      coveT: 1,
-    };
-  };
-
-  // Build using rectangular grid with smooth radial-rounded corner blend (no sharp seam!)
-  for (let iz = 0; iz <= gridSegs; iz++) {
-    const vz = (iz / gridSegs) * 2 - 1;
-    for (let ix = 0; ix <= gridSegs; ix++) {
-      const ux = (ix / gridSegs) * 2 - 1;
-      const mx = mapAxis(ux);
-      const mz = mapAxis(vz);
-
-      const dx = Math.max(0, Math.abs(ux) * totalSpan - halfFloor);
-      const dz = Math.max(0, Math.abs(vz) * totalSpan - halfFloor);
-      const cornerDist = Math.hypot(dx, dz);
-      const arcLen = (Math.PI / 2) * coveRadius;
-
-      let y = 0;
-      let px = mx.coord;
-      let pz = mz.coord;
-
-      if (cornerDist <= 0.0001) {
-        y = 0;
-      } else if (cornerDist <= arcLen) {
-        const theta = cornerDist / coveRadius;
-        y = coveRadius * (1 - Math.cos(theta));
-        // Smooth radial corner bend on horizontal plane
-        const targetOffset = coveRadius * Math.sin(theta);
-        const scale = targetOffset / cornerDist;
-        px = (ux < 0 ? -1 : 1) * (halfFloor + dx * scale);
-        pz = (vz < 0 ? -1 : 1) * (halfFloor + dz * scale);
-      } else {
-        y = coveRadius + (cornerDist - arcLen);
-        const scale = coveRadius / cornerDist;
-        px = (ux < 0 ? -1 : 1) * (halfFloor + dx * scale);
-        pz = (vz < 0 ? -1 : 1) * (halfFloor + dz * scale);
-      }
-
-      verts.push(px, y, pz);
-      uvs.push(ix / gridSegs, iz / gridSegs);
-    }
+  // Smooth circular quarter-arc cove blending floor directly into round wall
+  for (let i = 1; i <= coveSegs; i++) {
+    const theta = (i / coveSegs) * (Math.PI / 2);
+    const r = flatFloorRadius + coveRadius * Math.sin(theta);
+    const y = coveRadius * (1 - Math.cos(theta));
+    pts.push(new THREE.Vector2(r, y));
   }
 
-  const row = gridSegs + 1;
-  for (let iz = 0; iz < gridSegs; iz++) {
-    for (let ix = 0; ix < gridSegs; ix++) {
-      const a = iz * row + ix;
-      const b = a + 1;
-      const c = a + row;
-      const d = c + 1;
-      // Inward / upward winding (+Y floor normal!)
-      indices.push(a, c, b);
-      indices.push(b, c, d);
-    }
-  }
+  // Tall seamless round wall extending straight upward past every possible camera angle
+  const outerR = flatFloorRadius + coveRadius;
+  pts.push(new THREE.Vector2(outerR, coveRadius + wallHeight * 0.35));
+  pts.push(new THREE.Vector2(outerR, coveRadius + wallHeight * 0.7));
+  pts.push(new THREE.Vector2(outerR, coveRadius + wallHeight));
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
+  const geo = new THREE.LatheGeometry(pts, radialSegs);
   geo.computeVertexNormals();
   return geo;
 }
@@ -682,49 +569,37 @@ export interface AtlasStudioEnvironmentRig {
 }
 
 /**
- * Wide 4-wall curved-cove studio cyclorama with subtle glossy satin floor reflection
- * and zero exposed void from any camera angle (left, right, front, back, or top).
+ * Wide, completely round seamless 360° cyclorama room where floor and wall are ONE continuous
+ * curved mesh (zero separate floor plane, zero corners, zero void from any camera angle).
  */
 export function buildAtlasStudioEnvironment(
-  initialBackdrop: StudioBackdrop,
-  reflectorSize = 512
+  initialBackdrop: StudioBackdrop
 ): AtlasStudioEnvironmentRig {
   const group = new THREE.Group();
 
-  const roomGeo = buildSeamlessCoveRoomGeometry(52, 15, 62, 64);
+  const roomGeo = buildRoundCycloramaGeometry(82, 26, 98, 96, 28);
   const posAttr = roomGeo.attributes.position;
   const colArr = new Float32Array(posAttr.count * 3);
   const colAttr = new THREE.BufferAttribute(colArr, 3);
   roomGeo.setAttribute('color', colAttr);
 
-  const roomMat = new THREE.MeshStandardMaterial({
+  // One unified satin-gloss PBR material across both floor and curved wall
+  const roomMat = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
-    roughness: 0.42,
-    metalness: 0.04,
+    roughness: 0.32,
+    metalness: 0.05,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.34,
+    reflectivity: 0.55,
     side: THREE.DoubleSide,
   });
   const roomMesh = new THREE.Mesh(roomGeo, roomMat);
-  roomMesh.position.y = -0.006;
+  roomMesh.position.y = -0.004;
   group.add(roomMesh);
-
-  // Subtle satin-gloss floor reflection matching the wide flat floor zone
-  const reflGeo = new THREE.PlaneGeometry(68, 68);
-  const reflector = new Reflector(reflGeo, {
-    clipBias: 0.003,
-    textureWidth: reflectorSize,
-    textureHeight: reflectorSize,
-    color: 0xffffff,
-    multisample: 0,
-    shader: STUDIO_FLOOR_REFLECTOR_SHADER,
-  });
-  reflector.rotation.x = -Math.PI / 2;
-  reflector.position.set(0, 0.002, 0);
-  reflector.renderOrder = 1;
-  group.add(reflector);
 
   // Soft grounded radial contact shadow right beneath the tall laptop riser stand base
   const shadowTex = createContactShadowTexture();
-  const shadowGeo = new THREE.PlaneGeometry(16, 13);
+  const shadowGeo = new THREE.PlaneGeometry(15, 12);
   shadowGeo.rotateX(-Math.PI / 2);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
@@ -733,8 +608,7 @@ export function buildAtlasStudioEnvironment(
     opacity: 0.42,
   });
   const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
-  shadowMesh.position.set(0, 0.008, -1.55);
-  shadowMesh.renderOrder = 2;
+  shadowMesh.position.set(0, 0.006, -1.55);
   group.add(shadowMesh);
 
   const topCol = new THREE.Color();
@@ -747,7 +621,7 @@ export function buildAtlasStudioEnvironment(
 
     for (let i = 0; i < posAttr.count; i++) {
       const y = posAttr.getY(i);
-      const t = Math.min(1, Math.max(0, y / 28));
+      const t = Math.min(1, Math.max(0, y / 44));
       const smooth = t * t * (3 - 2 * t);
       mixed.copy(botCol).lerp(topCol, smooth);
       colArr[i * 3] = mixed.r;
@@ -755,12 +629,6 @@ export function buildAtlasStudioEnvironment(
       colArr[i * 3 + 2] = mixed.b;
     }
     colAttr.needsUpdate = true;
-
-    // Tint the subtle floor reflection softly toward the floor hue
-    const rMat = reflector.material as THREE.ShaderMaterial;
-    if (rMat.uniforms?.color) {
-      rMat.uniforms.color.value.copy(botCol).lerp(new THREE.Color('#FFFFFF'), 0.45);
-    }
   };
   updateBackdrop(initialBackdrop);
 
@@ -770,10 +638,6 @@ export function buildAtlasStudioEnvironment(
     dispose: () => {
       roomGeo.dispose();
       roomMat.dispose();
-      reflGeo.dispose();
-      const rt = reflector.getRenderTarget?.();
-      if (rt) rt.dispose();
-      (reflector.material as THREE.Material).dispose();
       shadowTex.dispose();
       shadowGeo.dispose();
       shadowMat.dispose();
@@ -788,19 +652,47 @@ export interface FrontCubeRig {
   dispose: () => void;
 }
 
-const SIDE_PALETTE_KEYS: Array<keyof SharedCubeResources['sideMats']> = [
+type AtlasSideFace = 'top' | 'bottom' | 'right' | 'left' | 'back';
+
+const SOLVED_SIDE_KEYS: Array<keyof SharedCubeResources['sideMats']> = [
   'red',
-  'orange',
-  'yellow',
-  'green',
-  'blue',
   'white',
+  'yellow',
+  'blue',
+  'green',
 ];
 
 /**
+ * Exact same deterministic per-cube 5-color Fisher-Yates permutation used by Shorts
+ * `buildRubiksCube` so every non-front face on every cube is one crisp solid solved color.
+ */
+function getAtlasCubeFaceColors(
+  seed: number,
+  gridRow: number,
+  col: number
+): Record<AtlasSideFace, keyof SharedCubeResources['sideMats']> {
+  const rng = createSeededRng(
+    ((seed >>> 0) ^ Math.imul(gridRow + 11, 73856093) ^ Math.imul(col + 23, 19349663)) >>> 0
+  );
+  const shuffled = [...SOLVED_SIDE_KEYS];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return {
+    top: shuffled[0],
+    bottom: shuffled[1],
+    right: shuffled[2],
+    left: shuffled[3],
+    back: shuffled[4],
+  };
+}
+
+/**
  * Reusable single full 3×3×3 Rubik's cube rig with the portrait image strictly on the +Z FRONT face
- * and randomized classic speedcube colors on the other 5 sides. Swapped dynamically onto whichever
- * hero cube is currently executing a real 3D layer-turn solve!
+ * and solid per-face solved speedcube colors on the other 5 sides matching the Shorts templates.
+ * When `applySolvePose` twists its real 3×3×3 cubies, the hero cube visibly starts scrambled and
+ * solves straight back into those exact matching solid faces!
  */
 export function buildFrontHeroCubeRig(
   shared: SharedCubeResources,
@@ -811,7 +703,13 @@ export function buildFrontHeroCubeRig(
   const cubies: THREE.Group[] = [];
   const frontMeshes: THREE.Mesh[] = [];
   const frontStickerGeos: THREE.BufferGeometry[] = [];
-  const rng = createSeededRng(seed + 701);
+  const sideStickerMeshesByFace: Record<AtlasSideFace, THREE.Mesh[]> = {
+    top: [],
+    bottom: [],
+    right: [],
+    left: [],
+    back: [],
+  };
 
   const frontMat = new THREE.MeshPhysicalMaterial({
     map: atlasTex,
@@ -838,13 +736,17 @@ export function buildFrontHeroCubeRig(
   const baseSideSticker = createStickerGeometry();
   const sideOffset = CUBIE_SIZE / 2 + 0.0012;
 
-  const pickRandMat = () => shared.sideMats[SIDE_PALETTE_KEYS[Math.floor(rng() * SIDE_PALETTE_KEYS.length)]];
-
-  const addSideSticker = (parent: THREE.Group, pos: [number, number, number], rot: [number, number, number]) => {
-    const m = new THREE.Mesh(baseSideSticker, pickRandMat());
+  const addSideSticker = (
+    parent: THREE.Group,
+    face: AtlasSideFace,
+    pos: [number, number, number],
+    rot: [number, number, number]
+  ) => {
+    const m = new THREE.Mesh(baseSideSticker, shared.sideMats.white);
     m.position.set(pos[0], pos[1], pos[2]);
     m.rotation.set(rot[0], rot[1], rot[2]);
     parent.add(m);
+    sideStickerMeshesByFace[face].push(m);
   };
 
   // Strict ordering matching buildSolvePlan: x (-1..1), y (-1..1), z (-1..1)
@@ -866,12 +768,12 @@ export function buildFrontHeroCubeRig(
           cubie.add(fMesh);
           frontMeshes.push(fMesh);
         }
-        // Remaining 5 outer sides get randomized speedcube colors (never one uniform row color!)
-        if (z === -1) addSideSticker(cubie, [0, 0, -sideOffset], [-Math.PI / 2, 0, 0]);
-        if (y === 1) addSideSticker(cubie, [0, sideOffset, 0], [0, 0, 0]);
-        if (y === -1) addSideSticker(cubie, [0, -sideOffset, 0], [Math.PI, 0, 0]);
-        if (x === 1) addSideSticker(cubie, [sideOffset, 0, 0], [0, 0, -Math.PI / 2]);
-        if (x === -1) addSideSticker(cubie, [-sideOffset, 0, 0], [0, 0, Math.PI / 2]);
+        // Remaining 5 outer sides get solid per-face solved colors updated per target tile
+        if (z === -1) addSideSticker(cubie, 'back', [0, 0, -sideOffset], [-Math.PI / 2, 0, 0]);
+        if (y === 1) addSideSticker(cubie, 'top', [0, sideOffset, 0], [0, 0, 0]);
+        if (y === -1) addSideSticker(cubie, 'bottom', [0, -sideOffset, 0], [Math.PI, 0, 0]);
+        if (x === 1) addSideSticker(cubie, 'right', [sideOffset, 0, 0], [0, 0, -Math.PI / 2]);
+        if (x === -1) addSideSticker(cubie, 'left', [-sideOffset, 0, 0], [0, 0, Math.PI / 2]);
 
         group.add(cubie);
         cubies.push(cubie);
@@ -883,6 +785,14 @@ export function buildFrontHeroCubeRig(
   const totalRowsTiles = LF_ROWS * 3;
 
   const setTargetTile = (gridRow: number, col: number) => {
+    const faceColors = getAtlasCubeFaceColors(seed, gridRow, col);
+    (Object.keys(sideStickerMeshesByFace) as AtlasSideFace[]).forEach((face) => {
+      const mat = shared.sideMats[faceColors[face]];
+      for (const mesh of sideStickerMeshesByFace[face]) {
+        mesh.material = mat;
+      }
+    });
+
     for (const mesh of frontMeshes) {
       const cx = mesh.userData.cx as number; // -1, 0, +1 (left to right)
       const cy = mesh.userData.cy as number; // +1 = top row, -1 = bottom row
@@ -944,7 +854,6 @@ export function buildAtlasMosaicRig(
   const group = new THREE.Group();
   const cubes: THREE.Group[] = [];
   const disposableGeos: THREE.BufferGeometry[] = [];
-  const rng = createSeededRng(seed + 1303);
 
   const atlasTex = new THREE.CanvasTexture(portraitCanvas);
   atlasTex.colorSpace = THREE.SRGBColorSpace;
@@ -987,22 +896,17 @@ export function buildAtlasMosaicRig(
   const sSpanX = sBox.max.x - sBox.min.x || 1;
   const sSpanY = sBox.max.y - sBox.min.y || 1;
 
-  // Build reusable 1×3×3 seam grooves or thin 3×3 side sticker grids per cube (ultra fast InstancedMesh for all 5 side colors!)
-  // Side stickers across 144 cubes × 5 sides × 9 tiles = 6,480 tiny quads -> batched in ONE InstancedMesh per color!
   const _m = new THREE.Matrix4();
   const _q = new THREE.Quaternion();
   const _v = new THREE.Vector3();
   const _s = new THREE.Vector3(1, 1, 1);
 
-  const pickRandColorKey = (): keyof SharedCubeResources['sideMats'] =>
-    SIDE_PALETTE_KEYS[Math.floor(rng() * SIDE_PALETTE_KEYS.length)];
-
-  const sideDefs: Array<{ normal: [number, number, number]; rot: [number, number, number] }> = [
-    { normal: [0, 1, 0], rot: [-Math.PI / 2, 0, 0] },  // Top (+Y)
-    { normal: [0, -1, 0], rot: [Math.PI / 2, 0, 0] },  // Bottom (-Y)
-    { normal: [1, 0, 0], rot: [0, Math.PI / 2, 0] },   // Right (+X)
-    { normal: [-1, 0, 0], rot: [0, -Math.PI / 2, 0] }, // Left (-X)
-    { normal: [0, 0, -1], rot: [0, Math.PI, 0] },      // Back (-Z)
+  const sideDefs: Array<{ face: AtlasSideFace; normal: [number, number, number]; rot: [number, number, number] }> = [
+    { face: 'top', normal: [0, 1, 0], rot: [-Math.PI / 2, 0, 0] },     // Top (+Y)
+    { face: 'bottom', normal: [0, -1, 0], rot: [Math.PI / 2, 0, 0] },  // Bottom (-Y)
+    { face: 'right', normal: [1, 0, 0], rot: [0, Math.PI / 2, 0] },    // Right (+X)
+    { face: 'left', normal: [-1, 0, 0], rot: [0, -Math.PI / 2, 0] },   // Left (-X)
+    { face: 'back', normal: [0, 0, -1], rot: [0, Math.PI, 0] },        // Back (-Z)
   ];
 
   const sideColorHex: Record<keyof SharedCubeResources['sideMats'], THREE.Color> = {
@@ -1084,7 +988,8 @@ export function buildAtlasMosaicRig(
       const frontMesh = new THREE.Mesh(frontGeo, frontMat);
       cubeGroup.add(frontMesh);
 
-      // 3. Merged 45 randomized-color side stickers (1 draw call per cube, zero uniform single-color rows!)
+      // 3. Merged 45 solid solved per-face side stickers (distinct 5-color permutation per cube, matching Shorts)
+      const faceColors = getAtlasCubeFaceColors(seed, gridRow, col);
       const sPosArr = new Float32Array(qCount * 45 * 3);
       const sNormArr = new Float32Array(qCount * 45 * 3);
       const sColArr = new Float32Array(qCount * 45 * 3);
@@ -1093,10 +998,9 @@ export function buildAtlasMosaicRig(
       for (const sd of sideDefs) {
         _q.setFromEuler(new THREE.Euler(sd.rot[0], sd.rot[1], sd.rot[2]));
         const [nx, ny, nz] = sd.normal;
+        const rgb = sideColorHex[faceColors[sd.face]];
         for (let a = -1; a <= 1; a++) {
           for (let b = -1; b <= 1; b++) {
-            const cKey = pickRandColorKey();
-            const rgb = sideColorHex[cKey];
             const ox = nx !== 0 ? nx * halfCube : a * CUBIE_SPACING;
             const oy = ny !== 0 ? ny * halfCube : b * CUBIE_SPACING;
             const oz = nz !== 0 ? nz * halfCube : nx !== 0 ? a * CUBIE_SPACING : b * CUBIE_SPACING;

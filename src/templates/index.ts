@@ -154,7 +154,7 @@ export const TEMPLATES: TemplateSpec[] = [
     exportId: 'template-atlas',
     tagline: '9×16 elevated easel · 144 cubes · 7 hero solves · Grand reveal',
     description:
-      'A dramatic behind-to-front camera sweep reveals a matte charcoal-black 9×16 easel elevated on a tall brushed-aluminum dual-arm laptop riser stand inside a seamless 4-wall curved-cove red studio room under pure PBR studio lighting. All 144 full 3×3 Rubik’s cubes build bottom-to-top across 16 rows with varied mechanics (ledge slide, pop-and-drop, flip-in, and magnetic wave snap). Seven scrambled hero cubes — strictly one per row — slide forward, hover, solve via authentic slice turns, and return flush before a slow 3/4 orbit zoom-out holds the completed Iron Man portrait for 4.2s.',
+      'A dramatic behind-to-front camera sweep reveals a matte charcoal-black 9×16 easel elevated on a tall dark metallic dual-arm laptop riser stand matched to the backdrop color inside a wide seamless round curved red studio room under pure PBR studio lighting. All 144 full 3×3 Rubik’s cubes build bottom-to-top across 16 rows with varied mechanics (ledge slide, pop-and-drop, flip-in, and magnetic wave snap) and solid solved side faces matching Shorts. Seven scrambled hero cubes — strictly one per row — slide forward, hover, solve via authentic slice turns, and return flush before a slow 3/4 orbit zoom-out holds the completed Iron Man portrait for 4.2s.',
     duration: 74.31,
     loopTailSec: 0,
     fps: 60,

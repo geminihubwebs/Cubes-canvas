@@ -759,7 +759,7 @@ export function VaultView({
               <h2 className="font-display text-xl font-bold text-white">
                 Atlas Tall Laptop Riser Stand
               </h2>
-              <span className="font-mono text-xs text-[#FACC15]">Brushed aluminum · Pure PBR</span>
+              <span className="font-mono text-xs text-[#FACC15]">Dark metallic · Pure PBR</span>
             </div>
             <AssetInspector assetKind="atlas-stand" />
             <CollapsibleDetails
@@ -768,7 +768,7 @@ export function VaultView({
               label="Details"
             >
               <p className="text-xs leading-relaxed text-slate-400">
-                Articulated tall dual-arm brushed-aluminum riser stand with open-frame beveled base plate, rubber corner feet, twin lift struts with chrome hinge knuckles, front auxiliary folding brace, dual-fan ventilated cradle deck, and curved rubber-tipped retention hooks lifting the easel clear above the studio floor.
+                Articulated tall dual-arm dark metallic riser stand automatically tinted darker than the active studio backdrop so it pops crisply off the floor. Includes an open-frame beveled base plate, rubber corner feet, twin lift struts with dark tinted hinge knuckles, solid beveled upper cradle deck with silicone anti-slip pads, rear mounting brackets, and curved rubber-tipped retention hooks.
               </p>
             </CollapsibleDetails>
           </article>
@@ -795,9 +795,9 @@ export function VaultView({
           <article className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-display text-xl font-bold text-white">
-                Atlas Curved Studio Room
+                Atlas Round Cyclorama Room
               </h2>
-              <span className="font-mono text-xs text-[#FACC15]">4 curved walls · Glossy floor</span>
+              <span className="font-mono text-xs text-[#FACC15]">Seamless 360° · One mesh</span>
             </div>
             <AssetInspector assetKind="atlas-studio" />
             <CollapsibleDetails
@@ -806,7 +806,7 @@ export function VaultView({
               label="Details"
             >
               <p className="text-xs leading-relaxed text-slate-400">
-                Wide enclosed 360° studio cyclorama with rounded floor-to-wall cove curves on all four sides (left, right, front, and back) eliminating any exposed void. Features subtle satin-gloss floor reflections, grounded contact shading, and pure invisible PBR environment lighting with zero directional or point lights.
+                Wide seamless 360° round studio cyclorama built as one continuous curved mesh joining the floor and wall with zero separate floor plane, zero corners, and zero exposed void from any angle. Features unified satin-gloss reflections, grounded contact shading, and pure invisible PBR environment lighting with zero directional or point lights.
               </p>
             </CollapsibleDetails>
           </article>

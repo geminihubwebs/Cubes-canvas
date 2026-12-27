@@ -312,9 +312,9 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
   const revealEnd = beatEnd + 4.5;
   const duration = Number((revealEnd + 4.2).toFixed(2)); // ~4.2s clean final hero hold (no exit vanish!)
 
-  // Settle camera target at the full elevated portrait + stand midpoint in world space
-  const fullMidWorld = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2 - 1.0, CUBE_SIZE * 0.45], LF_REST_TILT_RAD);
-  const fullHeroPos: [number, number, number] = [0, fullMidWorld[1] + 1.0, 31.5];
+  // Settle camera tightly around the full 9×16 portrait with just a bit of the dark metallic stand visible below
+  const fullMidWorld = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2 - 0.55, CUBE_SIZE * 0.45], LF_REST_TILT_RAD);
+  const fullHeroPos: [number, number, number] = [0, fullMidWorld[1] + 0.45, 24.4];
   const topHoldCam = getRowTarget(LF_ROWS - 1, 0, 0.35);
   camKeys.push({ t: beatEnd, pos: topHoldCam.pos, target: topHoldCam.target, fov: 38 });
 
@@ -388,8 +388,9 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
   const evaluate = (rawT: number): AtlasFrameState => {
     const t = Math.max(0, Math.min(duration, rawT));
 
-    // Easel stands straight upright at t = 0, then smoothly leans back to 16° during intro sweep
-    const tiltP = easeInOutCubic(clamp01((t - 0.55) / (introEnd - 0.9)));
+    // Easel stands straight upright (0°) until t = 0.65s, then unmistakably tilts back to 16°
+    // between t = 0.65s–2.45s while the camera sweeps past its right side profile silhouette!
+    const tiltP = easeInOutCubic(clamp01((t - 0.65) / 1.8));
     const easelTiltRad = LF_REST_TILT_RAD * tiltP;
 
     let cameraPos: [number, number, number] = fullHeroPos;
@@ -397,25 +398,31 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
     let cameraFov = 42;
 
     if (t < introEnd) {
-      // Sweeping arc from behind & afar (+Y, -Z) around the right side (+X) straight down to the elevated bottom ledge
-      const p = easeInOutCubic(clamp01(t / introEnd));
-      const angle = lerp(Math.PI * 0.92, 0.0, p); // Behind (almost 180°) -> straight front (0°)
-      const dist = lerp(31.0, 9.5, Math.pow(p, 1.05));
+      // Sweeping arc from rear-right 3/4 past a wide right-side silhouette (showing 0°→16° tilt)
+      // and gliding cleanly front-and-center into the bottom ledge close-up at t = 4.2s
+      const u = clamp01(t / introEnd);
+      const p = easeInOutCubic(u);
+      const a = p * 0.35 + u * 0.65;
+      const angle = lerp(Math.PI * 0.84, 0.0, a);
+      const baseDist = lerp(27.0, 9.8, Math.pow(u, 1.35));
+      const sideBulge = Math.sin(a * Math.PI) * 5.8;
+      const dist = baseDist + sideBulge;
       const arcPos: [number, number, number] = [
-        Math.sin(angle) * dist * 0.92,
-        lerp(13.2, row0Cam.pos[1], Math.pow(p, 1.25)),
+        Math.sin(angle) * dist,
+        lerp(LF_STAND_MOUNT_Y + 7.2, row0Cam.pos[1], Math.pow(u, 1.35)),
         Math.cos(angle) * dist,
       ];
+      const settleMix = Math.pow(u, 2.4);
       cameraPos = [
-        lerp(arcPos[0], row0Cam.pos[0], easeInCubic(p) * 0.65),
-        arcPos[1],
-        lerp(arcPos[2], row0Cam.pos[2], easeInCubic(p) * 0.45),
+        lerp(arcPos[0], row0Cam.pos[0], settleMix),
+        lerp(arcPos[1], row0Cam.pos[1], settleMix),
+        lerp(arcPos[2], row0Cam.pos[2], settleMix),
       ];
-      const midTarget: [number, number, number] = [0, LF_STAND_MOUNT_Y + 6.4, 0];
+      const midTarget: [number, number, number] = [0, LF_STAND_MOUNT_Y + 5.8, -0.9];
       cameraTarget = [
-        lerp(midTarget[0], row0Cam.target[0], easeInOutCubic(p)),
-        lerp(midTarget[1], row0Cam.target[1], easeInOutCubic(p)),
-        lerp(midTarget[2], row0Cam.target[2], easeInOutCubic(p)),
+        lerp(midTarget[0], row0Cam.target[0], p),
+        lerp(midTarget[1], row0Cam.target[1], p),
+        lerp(midTarget[2], row0Cam.target[2], p),
       ];
       cameraFov = lerp(44, 38, p);
     } else if (t < beatEnd) {
@@ -426,13 +433,13 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
     } else if (t < revealEnd) {
       // Dramatic slow pull-back with graceful 3/4 hero swing settling front-center
       const p = easeInOutCubic(clamp01((t - beatEnd) / (revealEnd - beatEnd)));
-      const orbitAngle = Math.sin(p * Math.PI) * 0.36; // Swings gently to ~20° 3/4 angle and back dead-center
+      const orbitAngle = Math.sin(p * Math.PI) * 0.32; // Gentle 3/4 hero swing settling dead-center
       const basePos: [number, number, number] = [
         lerp(topHoldCam.pos[0], fullHeroPos[0], p),
         lerp(topHoldCam.pos[1], fullHeroPos[1], p),
         lerp(topHoldCam.pos[2], fullHeroPos[2], p),
       ];
-      const offsetX = Math.sin(orbitAngle) * 14.5 * Math.sin(p * Math.PI);
+      const offsetX = Math.sin(orbitAngle) * 11.2 * Math.sin(p * Math.PI);
       cameraPos = [basePos[0] + offsetX, basePos[1], basePos[2]];
       cameraTarget = [
         lerp(topHoldCam.target[0], fullMidWorld[0], p),
