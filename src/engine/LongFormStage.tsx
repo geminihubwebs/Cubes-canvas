@@ -228,9 +228,9 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(item.backdrop.topHex);
+    scene.background = new THREE.Color('#000000');
 
-    const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.2, 220);
+    const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.2, 25000);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -327,7 +327,7 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
     loadImageElement(item.imageUrl)
       .then((img) => {
         if (disposed) return;
-        const portraitCanvas = drawPortraitCanvas(img, 810, 1440);
+        const portraitCanvas = drawPortraitCanvas(img, 900, 1350);
         mosaicRig = buildAtlasMosaicRig(portraitCanvas, renderer.capabilities.getMaxAnisotropy(), item.seed);
         easel.group.add(mosaicRig.group);
         renderFrame(timeRef.current);
@@ -398,7 +398,7 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
 
   return (
     <div
-      className={`relative select-none bg-[#4A0909] ${className}`}
+      className={`relative select-none bg-black ${className}`}
       onClick={() => {
         if (!freeCamera && onTogglePlay) onTogglePlay();
       }}
@@ -406,7 +406,7 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
       <div ref={containerRef} className="h-full w-full" />
       {!ready && !loadError && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#07090F]/65 text-xs font-medium text-slate-200">
-          Loading 9×16 easel…
+          Loading 10×15 easel…
         </div>
       )}
       {loadError && (

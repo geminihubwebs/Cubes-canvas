@@ -25,9 +25,10 @@ import {
 } from './longFormChoreography';
 
 /**
- * Draws a crisp 9:16 portrait source canvas matching the 27 × 48 front tile mosaic.
+ * Draws a crisp 10:15 (2:3) portrait source canvas matching the 30 × 45 front tile mosaic.
+ * Always center cover-crops without stretching or distorting the source image.
  */
-export function drawPortraitCanvas(img: HTMLImageElement, width = 810, height = 1440): HTMLCanvasElement {
+export function drawPortraitCanvas(img: HTMLImageElement, width = 900, height = 1350): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -253,14 +254,14 @@ export function buildLaptopRiserStand(
     return g;
   };
 
-  // 1. Wide open-frame contoured base plate sitting flush at y = 0
-  const baseW = 9.4;
-  const baseD = 7.4;
+  // 1. Wide open-frame contoured base plate sitting flush at y = 0 (widened for the 10×15 easel)
+  const baseW = 10.2;
+  const baseD = 7.6;
   const baseGeo = trackGeo(
     createRoundedCutoutPlateGeometry(baseW, baseD, LF_STAND_BASE_H - 0.07, 0.65, [
-      { cx: 0, cz: 0.05, w: 3.4, d: 3.8, r: 0.32 },
-      { cx: -3.1, cz: -0.35, w: 1.35, d: 1.65, r: 0.22 },
-      { cx: 3.1, cz: -0.35, w: 1.35, d: 1.65, r: 0.22 },
+      { cx: 0, cz: 0.05, w: 3.8, d: 3.9, r: 0.32 },
+      { cx: -3.45, cz: -0.35, w: 1.45, d: 1.7, r: 0.22 },
+      { cx: 3.45, cz: -0.35, w: 1.45, d: 1.7, r: 0.22 },
     ])
   );
   const basePlate = new THREE.Mesh(baseGeo, brushedAlumMat);
@@ -270,10 +271,10 @@ export function buildLaptopRiserStand(
   // Four low-profile dark silicone corner feet resting flush at y = 0
   const footPadGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.46, 0.045, 20));
   const footCoords: Array<[number, number]> = [
-    [-3.85, 1.35],
-    [3.85, 1.35],
-    [-3.85, -4.45],
-    [3.85, -4.45],
+    [-4.2, 1.42],
+    [4.2, 1.42],
+    [-4.2, -4.52],
+    [4.2, -4.52],
   ];
   for (const [fx, fz] of footCoords) {
     const pad = new THREE.Mesh(footPadGeo, rubberMat);
@@ -315,10 +316,10 @@ export function buildLaptopRiserStand(
     root.add(hGroup);
   };
 
-  // 2. Twin tall main brushed-aluminum lift arms (rear base -> elevated cradle deck hinge)
-  const armX = 3.1;
-  const lowerRearL = new THREE.Vector3(-armX, LF_STAND_BASE_H + 0.24, -3.95);
-  const lowerRearR = new THREE.Vector3(armX, LF_STAND_BASE_H + 0.24, -3.95);
+  // 2. Twin tall main dark-metallic lift arms (rear base -> elevated cradle deck hinge)
+  const armX = 3.45;
+  const lowerRearL = new THREE.Vector3(-armX, LF_STAND_BASE_H + 0.24, -4.05);
+  const lowerRearR = new THREE.Vector3(armX, LF_STAND_BASE_H + 0.24, -4.05);
   const upperDeckL = new THREE.Vector3(-armX, LF_STAND_MOUNT_Y - 0.12, -1.05);
   const upperDeckR = new THREE.Vector3(armX, LF_STAND_MOUNT_Y - 0.12, -1.05);
 
@@ -327,13 +328,13 @@ export function buildLaptopRiserStand(
   addHinge(upperDeckL, 0.95);
   addHinge(upperDeckR, 0.95);
 
-  addStrutBetween(lowerRearL, upperDeckL, 0.42, 0.34, brushedAlumMat);
-  addStrutBetween(lowerRearR, upperDeckR, 0.42, 0.34, brushedAlumMat);
+  addStrutBetween(lowerRearL, upperDeckL, 0.44, 0.36, brushedAlumMat);
+  addStrutBetween(lowerRearR, upperDeckR, 0.44, 0.36, brushedAlumMat);
 
   // Mid-height lateral stabilizer bar bracing both twin lift arms
   const braceL = lowerRearL.clone().lerp(upperDeckL, 0.54);
   const braceR = lowerRearR.clone().lerp(upperDeckR, 0.54);
-  addStrutBetween(braceL, braceR, 0.32, 0.24, brushedAlumMat);
+  addStrutBetween(braceL, braceR, 0.34, 0.26, brushedAlumMat);
 
   // Secondary rear diagonal brace bars for high structural authenticity
   const rearLowerMidL = new THREE.Vector3(-armX, LF_STAND_BASE_H + 0.22, -0.55);
@@ -344,13 +345,13 @@ export function buildLaptopRiserStand(
   addStrutBetween(rearLowerMidR, braceR, 0.24, 0.22, chromePinMat);
 
   // 3. Elevated tilting upper cradle deck (rotates around (0, LF_STAND_MOUNT_Y, 0))
-  // Sleek solid beveled aluminum deck — NO phone stand, NO cooling fans!
+  // Sleek solid beveled deck — widened cleanly for the 10×15 easel!
   const deckPivot = new THREE.Group();
   deckPivot.position.set(0, LF_STAND_MOUNT_Y, 0);
   root.add(deckPivot);
 
-  const deckW = 9.0;
-  const deckD = 4.2;
+  const deckW = 9.9;
+  const deckD = 4.3;
   const deckThick = 0.22;
   const deckGroup = new THREE.Group();
   deckGroup.position.set(0, -0.1, -0.55);
@@ -362,15 +363,15 @@ export function buildLaptopRiserStand(
   deckGroup.add(deckPlate);
 
   // Dark silicone anti-slip strips along left and right rails of the cradle deck
-  const stripGeo = trackGeo(new RoundedBoxGeometry(0.46, 0.06, deckD * 0.72, 2, 0.02));
-  for (const sx of [-deckW / 2 + 0.68, deckW / 2 - 0.68]) {
+  const stripGeo = trackGeo(new RoundedBoxGeometry(0.48, 0.06, deckD * 0.72, 2, 0.02));
+  for (const sx of [-deckW / 2 + 0.72, deckW / 2 - 0.72]) {
     const strip = new THREE.Mesh(stripGeo, rubberMat);
     strip.position.set(sx, 0.035, 0);
     deckGroup.add(strip);
   }
 
-  // Subtle center matte silicone rest pad strip for tactile aluminum/rubber contrast
-  const centerPadGeo = trackGeo(new RoundedBoxGeometry(5.6, 0.045, deckD * 0.56, 2, 0.02));
+  // Subtle center matte silicone rest pad strip for tactile metallic/rubber contrast
+  const centerPadGeo = trackGeo(new RoundedBoxGeometry(6.2, 0.045, deckD * 0.56, 2, 0.02));
   const centerPad = new THREE.Mesh(centerPadGeo, rubberMat);
   centerPad.position.set(0, 0.026, 0.15);
   deckGroup.add(centerPad);
@@ -380,7 +381,7 @@ export function buildLaptopRiserStand(
   const hookUpGeo = trackGeo(new RoundedBoxGeometry(0.68, 0.56, 0.22, 2, 0.06));
   const hookCapGeo = trackGeo(new RoundedBoxGeometry(0.74, 0.22, 0.3, 2, 0.06));
 
-  for (const hx of [-2.85, 2.85]) {
+  for (const hx of [-3.25, 3.25]) {
     const hookArm = new THREE.Mesh(hookArmGeo, brushedAlumMat);
     hookArm.position.set(hx, -0.02, 1.48);
     deckPivot.add(hookArm);
@@ -394,13 +395,18 @@ export function buildLaptopRiserStand(
     deckPivot.add(hookCap);
   }
 
-  // Rear aluminum spine cradle brackets rising slightly behind the easel backplate
-  const backBracketGeo = trackGeo(new RoundedBoxGeometry(0.56, 5.2, 0.22, 2, 0.04));
-  for (const bx of [-2.65, 2.65]) {
+  // Tall rear spine cradle brackets rising up to ~half the height of the 10×15 easel (~7.4 units)
+  const backBracketGeo = trackGeo(new RoundedBoxGeometry(0.6, 7.5, 0.26, 2, 0.045));
+  for (const bx of [-3.05, 3.05]) {
     const bracket = new THREE.Mesh(backBracketGeo, brushedAlumMat);
-    bracket.position.set(bx, 2.45, -LF_BACKPLATE_THICKNESS - 0.12);
+    bracket.position.set(bx, 3.65, -LF_BACKPLATE_THICKNESS - 0.14);
     deckPivot.add(bracket);
   }
+  // Horizontal spine stabilizer crossbar tying the taller rear brackets firmly together
+  const backCrossGeo = trackGeo(new RoundedBoxGeometry(6.7, 0.42, 0.24, 2, 0.04));
+  const backCross = new THREE.Mesh(backCrossGeo, brushedAlumMat);
+  backCross.position.set(0, 5.45, -LF_BACKPLATE_THICKNESS - 0.14);
+  deckPivot.add(backCross);
 
   // Exact mounting slot on the stand's elevated pivot (bottom of easel rests flush at local y = 0!)
   const boardMount = new THREE.Group();
@@ -490,7 +496,7 @@ export function buildAtlasEaselBoard(): EaselBoardRig {
   group.add(lowerRail);
 
   const upperRail = new THREE.Mesh(railGeo, spineAlumMat);
-  upperRail.position.set(0, 4.9, -LF_BACKPLATE_THICKNESS - 0.05);
+  upperRail.position.set(0, 6.85, -LF_BACKPLATE_THICKNESS - 0.05);
   group.add(upperRail);
 
   return {
@@ -542,83 +548,6 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Generates ONE single continuous seamless studio cyclorama (floor + tight curved cove + broad walls):
- * - Uses a superellipse (exponent p = 4) horizontal cross-section for wide, gently rounded walls
- *   (significantly flatter wall-to-wall than a circle, zero harsh corners!).
- * - Tighter floor-to-wall cove curve (coveRadius = 9) keeping a smooth studio sweep without overly deep curve.
- * - Zero separate floor plane, zero void from any angle!
- */
-function buildSeamlessStudioCycloramaGeometry(
-  rx = 88,
-  rz = 76,
-  coveRadius = 9,
-  wallHeight = 115,
-  radialSegs = 96,
-  coveSegs = 16
-): THREE.BufferGeometry {
-  const p = 4.0;
-  const ringRadiiFrac = [0.0, 0.28, 0.56, 0.8];
-  const ringsPerSlice = ringRadiiFrac.length + coveSegs + 3;
-  const vertsPerRing = radialSegs + 1;
-
-  const positions: number[] = [];
-  const indices: number[] = [];
-
-  // Build radial slices around the perimeter (seam wrapped cleanly with radialSegs + 1)
-  for (let s = 0; s < vertsPerRing; s++) {
-    const theta = (s / radialSegs) * Math.PI * 2;
-    const ct = Math.cos(theta);
-    const st = Math.sin(theta);
-
-    // Distance to superellipse boundary along angle theta
-    const denom = Math.pow(
-      Math.pow(Math.abs(ct) / rx, p) + Math.pow(Math.abs(st) / rz, p),
-      1 / p
-    );
-    const maxR = 1 / Math.max(1e-6, denom);
-    const flatR = Math.max(12, maxR - coveRadius);
-
-    // 1. Flat floor rings out to start of cove curve
-    for (let i = 0; i < ringRadiiFrac.length; i++) {
-      const r = flatR * ringRadiiFrac[i];
-      positions.push(ct * r, 0.0, st * r);
-    }
-
-    // 2. Crisp quarter-arc floor-to-wall cove fillet (radius = 9)
-    for (let i = 1; i <= coveSegs; i++) {
-      const phi = (i / coveSegs) * (Math.PI / 2);
-      const r = flatR + coveRadius * Math.sin(phi);
-      const y = coveRadius * (1 - Math.cos(phi));
-      positions.push(ct * r, y, st * r);
-    }
-
-    // 3. Broad straight wall rising vertically past every camera angle
-    positions.push(ct * maxR, coveRadius + wallHeight * 0.35, st * maxR);
-    positions.push(ct * maxR, coveRadius + wallHeight * 0.7, st * maxR);
-    positions.push(ct * maxR, coveRadius + wallHeight, st * maxR);
-  }
-
-  for (let s = 0; s < radialSegs; s++) {
-    const rowA = s * ringsPerSlice;
-    const rowB = (s + 1) * ringsPerSlice;
-    for (let r = 0; r < ringsPerSlice - 1; r++) {
-      const a = rowA + r;
-      const b = rowB + r;
-      const c = rowB + r + 1;
-      const d = rowA + r + 1;
-      indices.push(a, b, c);
-      indices.push(a, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
 export interface AtlasStudioEnvironmentRig {
   group: THREE.Group;
   updateBackdrop: (backdrop: StudioBackdrop) => void;
@@ -626,37 +555,33 @@ export interface AtlasStudioEnvironmentRig {
 }
 
 /**
- * Wide, gently rounded seamless 360° cyclorama room where floor and walls are ONE continuous
- * curved mesh (zero separate floor plane, gentler floor-to-wall and wall-to-wall curves).
+ * Effectively infinite flat satin-gloss PBR studio floor with zero wall —
+ * open horizon into a pure black void while preserving full PBR softbox lighting & grounded shadows.
  */
 export function buildAtlasStudioEnvironment(
   initialBackdrop: StudioBackdrop
 ): AtlasStudioEnvironmentRig {
   const group = new THREE.Group();
 
-  const roomGeo = buildSeamlessStudioCycloramaGeometry(88, 76, 9, 115, 96, 16);
-  const posAttr = roomGeo.attributes.position;
-  const colArr = new Float32Array(posAttr.count * 3);
-  const colAttr = new THREE.BufferAttribute(colArr, 3);
-  roomGeo.setAttribute('color', colAttr);
+  // Effectively infinite flat floor plane stretching past the horizon (12,000 × 12,000 units)
+  const floorGeo = new THREE.PlaneGeometry(12000, 12000, 1, 1);
+  floorGeo.rotateX(-Math.PI / 2);
 
-  // Balanced satin-gloss studio PBR material (reduced glossiness slightly from before)
-  const roomMat = new THREE.MeshPhysicalMaterial({
-    vertexColors: true,
+  const floorMat = new THREE.MeshPhysicalMaterial({
+    color: initialBackdrop.bottomHex,
     roughness: 0.22,
     metalness: 0.07,
     clearcoat: 0.56,
     clearcoatRoughness: 0.22,
     reflectivity: 0.72,
-    side: THREE.DoubleSide,
   });
-  const roomMesh = new THREE.Mesh(roomGeo, roomMat);
-  roomMesh.position.y = -0.004;
-  group.add(roomMesh);
+  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+  floorMesh.position.y = -0.004;
+  group.add(floorMesh);
 
-  // Rich layered studio contact shadow directly under the metallic base plate & tilted 9×16 easel
+  // Rich layered studio contact shadow directly under the metallic base plate & tilted 10×15 easel
   const shadowTex = createContactShadowTexture();
-  const shadowGeo = new THREE.PlaneGeometry(24, 21);
+  const shadowGeo = new THREE.PlaneGeometry(26, 22);
   shadowGeo.rotateX(-Math.PI / 2);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
@@ -668,24 +593,8 @@ export function buildAtlasStudioEnvironment(
   shadowMesh.position.set(0, 0.005, -2.35);
   group.add(shadowMesh);
 
-  const topCol = new THREE.Color();
-  const botCol = new THREE.Color();
-  const mixed = new THREE.Color();
-
   const updateBackdrop = (backdrop: StudioBackdrop) => {
-    topCol.set(backdrop.topHex);
-    botCol.set(backdrop.bottomHex);
-
-    for (let i = 0; i < posAttr.count; i++) {
-      const y = posAttr.getY(i);
-      const t = Math.min(1, Math.max(0, y / 44));
-      const smooth = t * t * (3 - 2 * t);
-      mixed.copy(botCol).lerp(topCol, smooth);
-      colArr[i * 3] = mixed.r;
-      colArr[i * 3 + 1] = mixed.g;
-      colArr[i * 3 + 2] = mixed.b;
-    }
-    colAttr.needsUpdate = true;
+    floorMat.color.set(backdrop.bottomHex);
   };
   updateBackdrop(initialBackdrop);
 
@@ -693,8 +602,8 @@ export function buildAtlasStudioEnvironment(
     group,
     updateBackdrop,
     dispose: () => {
-      roomGeo.dispose();
-      roomMat.dispose();
+      floorGeo.dispose();
+      floorMat.dispose();
       shadowTex.dispose();
       shadowGeo.dispose();
       shadowMat.dispose();

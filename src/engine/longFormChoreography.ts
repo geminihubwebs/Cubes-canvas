@@ -13,11 +13,11 @@ import { buildSolvePlan, type SolvePlan } from './cubeMath';
 
 /**
  * Physical dimensions for the Long-Form 16:9 Atlas easel mosaic:
- * Exact 9:16 portrait grid (9 cols × 16 rows = 144 full 3×3 Rubik's cubes).
+ * Exact 10:15 (2:3) portrait grid (10 cols × 15 rows = 150 full 3×3 Rubik's cubes).
  */
-export const LF_COLS = 9;
-export const LF_ROWS = 16;
-export const LF_TOTAL_CUBES = LF_COLS * LF_ROWS; // 144 cubes
+export const LF_COLS = 10;
+export const LF_ROWS = 15;
+export const LF_TOTAL_CUBES = LF_COLS * LF_ROWS; // 150 cubes
 
 export const LF_CUBE_GAP = 0.0005; // Hairline sub-mm spacing so stacked cubes touch flush without interpenetrating
 export const LF_CUBE_STEP = CUBE_SIZE + LF_CUBE_GAP;
@@ -115,17 +115,17 @@ function easeInQuad(p: number): number {
 }
 
 function pickHeroSolveRows(seed: number): number[] {
-  // Canonical template uses 7 well-spaced rows (STRICTLY at most 1 scrambled cube per row!)
-  if (seed === ATLAS_DEFAULT_SEED) return [1, 3, 5, 8, 10, 12, 14];
+  // Canonical template uses 7 well-spaced rows inside 1..13 (row 14 crowns cleanly; max 1 per row!)
+  if (seed === ATLAS_DEFAULT_SEED) return [1, 3, 5, 7, 9, 11, 13];
   const rng = createSeededRng(seed + 503);
   const bands: number[][] = [
     [1, 2],
     [3, 4],
     [5, 6],
-    [7, 8],
-    [9, 10],
-    [11, 12],
-    [13, 14],
+    [7],
+    [8, 9],
+    [10, 11],
+    [12, 13],
   ];
   return bands.map((b) => b[Math.floor(rng() * b.length)]);
 }
@@ -314,32 +314,23 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
   const revealEnd = beatEnd + 4.5;
   const duration = Number((revealEnd + 8.6).toFixed(2)); // 8.6s dynamic front-hemisphere showcase sweep (never static!)
 
-  // Anchor the new full reveal at 80% of the old pull-back (from top row 0% -> previous full hero 100%)
+  // Anchor the ending reveal at 110% of the previous full-view distance, zooming in to 90% on left/right passes
   const topHoldCam = getRowTarget(LF_ROWS - 1, 0, 0.35);
-  const oldFullMid = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2 - 0.55, CUBE_SIZE * 0.45], LF_REST_TILT_RAD);
-  const oldFullHeroPos: [number, number, number] = [0, oldFullMid[1] + 0.45, 24.4];
   const portraitCenterWorld = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2, CUBE_SIZE * 0.5], LF_REST_TILT_RAD);
+  const prevDistAnchor = 22.57;
+  const dist110 = prevDistAnchor * 1.1; // ~24.83 (110% of previous anchor)
+  const dist90 = prevDistAnchor * 0.9;  // ~20.31 (90% zoom-in during left/right sweeps)
 
   const fullMidWorld: [number, number, number] = [
-    lerp(topHoldCam.target[0], oldFullMid[0], 0.8),
-    lerp(topHoldCam.target[1], portraitCenterWorld[1], 0.85),
-    lerp(topHoldCam.target[2], oldFullMid[2], 0.8),
+    0,
+    portraitCenterWorld[1] - 0.3,
+    portraitCenterWorld[2] - 0.15,
   ];
   const fullHeroPos: [number, number, number] = [
-    lerp(topHoldCam.pos[0], oldFullHeroPos[0], 0.8),
-    lerp(topHoldCam.pos[1], oldFullHeroPos[1], 0.8) - 1.1,
-    lerp(topHoldCam.pos[2], oldFullHeroPos[2], 0.8),
+    0,
+    fullMidWorld[1] + 0.3,
+    fullMidWorld[2] + dist110,
   ];
-  const dist80 = Math.hypot(
-    fullHeroPos[0] - fullMidWorld[0],
-    fullHeroPos[2] - fullMidWorld[2]
-  );
-  const distTop = Math.hypot(
-    topHoldCam.pos[0] - topHoldCam.target[0],
-    topHoldCam.pos[2] - topHoldCam.target[2]
-  );
-  const distOld100 = oldFullHeroPos[2] - oldFullMid[2];
-  const dist65 = lerp(distTop, distOld100, 0.65);
 
   camKeys.push({ t: beatEnd, pos: topHoldCam.pos, target: topHoldCam.target, fov: 38 });
 
@@ -473,8 +464,8 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
       ];
       cameraFov = lerp(38, 42, p);
     } else {
-      // Dynamic showcase starting from the new 80% anchor:
-      // 80% center -> right zoom-in 65% -> right zoom-out 80% -> left zoom-in 65% -> left zoom-out 80% -> center 80%
+      // Dynamic showcase anchored at 110%:
+      // 110% center -> right zoom-in 90% -> right zoom-out 110% -> left zoom-in 90% -> left zoom-out 110% -> center 110%
       const u = clamp01((t - revealEnd) / Math.max(0.1, duration - revealEnd));
       const yBase = fullHeroPos[1] - fullMidWorld[1];
 
@@ -486,12 +477,12 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
         targetYBias: number;
         fov: number;
       }> = [
-        { u: 0.0, azDeg: 0, dist: dist80, yOffset: yBase, targetYBias: 0.0, fov: 42 },
-        { u: 0.22, azDeg: 18, dist: dist65, yOffset: yBase + 0.45, targetYBias: 0.35, fov: 42 },
-        { u: 0.42, azDeg: 15, dist: dist80, yOffset: yBase + 0.15, targetYBias: 0.05, fov: 42 },
-        { u: 0.62, azDeg: -18, dist: dist65, yOffset: yBase + 0.35, targetYBias: 0.25, fov: 42 },
-        { u: 0.82, azDeg: -15, dist: dist80, yOffset: yBase + 0.1, targetYBias: 0.05, fov: 42 },
-        { u: 1.0, azDeg: 0, dist: dist80, yOffset: yBase, targetYBias: 0.0, fov: 42 },
+        { u: 0.0, azDeg: 0, dist: dist110, yOffset: yBase, targetYBias: 0.0, fov: 42 },
+        { u: 0.22, azDeg: 18, dist: dist90, yOffset: yBase + 0.45, targetYBias: 0.35, fov: 42 },
+        { u: 0.42, azDeg: 15, dist: dist110, yOffset: yBase + 0.12, targetYBias: 0.05, fov: 42 },
+        { u: 0.62, azDeg: -18, dist: dist90, yOffset: yBase + 0.35, targetYBias: 0.25, fov: 42 },
+        { u: 0.82, azDeg: -15, dist: dist110, yOffset: yBase + 0.1, targetYBias: 0.05, fov: 42 },
+        { u: 1.0, azDeg: 0, dist: dist110, yOffset: yBase, targetYBias: 0.0, fov: 42 },
       ];
 
       let ka = keys[0];

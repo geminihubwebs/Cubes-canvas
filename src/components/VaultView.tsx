@@ -567,7 +567,7 @@ export function VaultView({
                 </div>
                 <h2 className="mt-3 font-display text-2xl font-bold text-white">3D Assets</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                  Interactive orbit previews for Shorts rigs plus Atlas&apos;s tall laptop riser stand, 9×16 easel board, and curved 4-wall studio room.
+                  Interactive orbit previews for Shorts rigs plus Atlas&apos;s tall dark metallic stand, 10×15 easel board, and infinite glossy floor over black void.
                 </p>
               </div>
               <button
@@ -776,7 +776,7 @@ export function VaultView({
           <article className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-display text-xl font-bold text-white">
-                Atlas 9×16 Easel Board
+                Atlas 10×15 Easel Board
               </h2>
               <span className="font-mono text-xs text-[#38BDF8]">#0D1014 · Elevated mount</span>
             </div>
@@ -787,7 +787,7 @@ export function VaultView({
               label="Details"
             >
               <p className="text-xs leading-relaxed text-slate-400">
-                Modular matte charcoal-black flat backing plate with a solid bottom resting shelf, low front retention lip, and dual aluminum rear mounting rails. Contains zero side or top walls so the 144 Rubik&apos;s cubes read cleanly from every angle. Toggle between mounted on the riser stand or solo inspection.
+                Modular matte charcoal-black flat backing plate with a solid bottom resting shelf, low front retention lip, and dual aluminum rear mounting rails supporting 150 Rubik&apos;s cubes (10 wide × 15 tall, 2:3 cover-cropped). Contains zero side or top walls so every cube reads cleanly from every angle. Toggle between mounted on the riser stand or solo inspection.
               </p>
             </CollapsibleDetails>
           </article>
@@ -795,9 +795,9 @@ export function VaultView({
           <article className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-display text-xl font-bold text-white">
-                Atlas Round Cyclorama Room
+                Atlas Infinite Floor Studio
               </h2>
-              <span className="font-mono text-xs text-[#FACC15]">Seamless 360° · One mesh</span>
+              <span className="font-mono text-xs text-[#FACC15]">Infinite floor · Black void</span>
             </div>
             <AssetInspector assetKind="atlas-studio" />
             <CollapsibleDetails
@@ -806,7 +806,7 @@ export function VaultView({
               label="Details"
             >
               <p className="text-xs leading-relaxed text-slate-400">
-                Wide seamless 360° round studio cyclorama built as one continuous curved mesh joining the floor and wall with zero separate floor plane, zero corners, and zero exposed void from any angle. Features unified satin-gloss reflections, grounded contact shading, and pure invisible PBR environment lighting with zero directional or point lights.
+                Open-horizon dark red satin-gloss studio floor extending smoothly to infinity against a pure black void with zero visible walls or edges. Preserves layered grounded contact shadows and full pure invisible PBR studio lighting with zero directional or point lights.
               </p>
             </CollapsibleDetails>
           </article>

@@ -92,7 +92,7 @@ export function AssetInspector({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(
       assetKind === 'atlas-studio'
-        ? atlasPresetRef.current.topHex
+        ? '#000000'
         : assetKind === 'studio'
           ? '#04060A'
           : '#0D1321'
@@ -101,7 +101,7 @@ export function AssetInspector({
     const w = el.clientWidth || 340;
     const h = el.clientHeight || 260;
 
-    const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 220);
+    const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, assetKind === 'atlas-studio' ? 25000 : 220);
     if (assetKind === 'mosaic') camera.position.set(2.05, 1.85, 2.35);
     else if (assetKind === 'tray') camera.position.set(4.8, 3.8, 6.8);
     else if (assetKind === 'atlas-stand') camera.position.set(10.5, 6.8, 12.2);
@@ -278,7 +278,7 @@ export function AssetInspector({
 
       const applyUpdates = () => {
         const p = atlasPresetRef.current;
-        scene.background = new THREE.Color(p.topHex);
+        scene.background = new THREE.Color('#000000');
         env.updateBackdrop(p);
         stand.setBackdropColor(p);
       };
