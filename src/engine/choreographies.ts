@@ -89,6 +89,13 @@ const BOUNCE_HEIGHT = CUBIE_SIZE * 0.5;
 /** Per-move solve duration (0.7x speed of prior ~0.2248s/move) so total solve time scales dynamically with move count */
 const PER_MOVE_DUR = 0.32;
 
+// Measured MP3 transient onset/peak offsets (seconds) so audible hits land dead-on exact visual frames
+const ONSET_CUBE_POP = 0.009;       // cube-pop.mp3 peak at 9.8ms
+const ONSET_CUBE_LAND = 0.007;      // cube-land.mp3 peak at 6.8ms
+const ONSET_RUBIK_CRANK = 0.028;    // rubik-crank.mp3 first audible turn crack at 28.3ms
+const ONSET_SPIRAL_POP = 0.013;     // spiral-pop.mp3 first pop onset at 13.2ms
+const ONSET_TRAPDOOR_CLOSE = 0.064; // trapdoor-close.mp3 panel thud peak at 64.5ms
+
 const easeOutQuad = (p: number) => 1 - (1 - p) * (1 - p);
 const easeInQuad = (p: number) => p * p;
 
@@ -117,8 +124,9 @@ function computeCenterCubePose(
     // Envelope smoothly eases from 0 -> 1 after lift and back 1 -> 0 before slam so landing is dead flat.
     const hoverStart = solveStart + liftDur;
     const hoverSpan = Math.max(0.01, slamStart - hoverStart);
-    const u = t - hoverStart;
-    const envIn = easeOutCubic(clamp01(u / 0.16));
+    const elapsed = t - hoverStart;
+    const u = elapsed * 0.8; // Slowed floating speed to 0.8x (80%)
+    const envIn = easeOutCubic(clamp01(elapsed / 0.16));
     const envOut = easeOutCubic(clamp01((slamStart - t) / 0.16));
     const env = Math.min(envIn, envOut, hoverSpan < 0.2 ? 0.4 : 1);
     const p1 = (Math.abs(seed) % 31) * 0.21;
@@ -192,12 +200,15 @@ function buildSpawnerChoreography(
   const solvePlan = buildSolvePlan(seed, moveCount);
   const sfxCues: SfxCue[] = [];
 
+  const swapRings = templateId === 'swiss';
   const outerStart = 0.12;
   const outerStep = (outerEnd - outerStart) / outerOrder.length;
   const outerDirs = outerOrder.map(() => (rng() < 0.5 ? 1 : -1));
 
+  // Sync pop strictly to exact visual touchdown frame (outer ring uses 1.12x span in Swiss, 1.0x in Everest)
   outerOrder.forEach((slot, idx) => {
-    const landTime = outerStart + (idx + 0.85) * outerStep;
+    const outerEndMult = swapRings ? 1.12 : 1.0;
+    const landTime = Math.max(0, outerStart + (idx + outerEndMult) * outerStep - ONSET_CUBE_POP);
     sfxCues.push({
       time: landTime,
       file: 'cube-pop',
@@ -210,7 +221,8 @@ function buildSpawnerChoreography(
   const innerStart = outerEnd;
   const innerStep = (innerEnd - innerStart) / innerOrder.length;
   innerOrder.forEach((slot, idx) => {
-    const landTime = innerStart + (idx + 0.82) * innerStep;
+    const innerEndMult = swapRings ? 1.0 : 1.12;
+    const landTime = Math.max(0, innerStart + (idx + innerEndMult) * innerStep - ONSET_CUBE_POP);
     sfxCues.push({
       time: landTime,
       file: 'cube-pop',
@@ -220,39 +232,40 @@ function buildSpawnerChoreography(
     });
   });
 
-  // Crisp solve moves at 0.7x speed finish right before the slam-down drop
+  // Crisp solve moves at 0.7x speed finish right before the slam-down drop; shift left by measured 28ms lead-in
   const movesTStart = solveStart + 0.24;
   const movesTEnd = solveEnd - BOUNCE_TOTAL_DUR - SLAM_DUR - 0.03;
   const moveDur = (movesTEnd - movesTStart) / solvePlan.solveMoves.length;
   solvePlan.solveMoves.forEach((mv, idx) => {
     sfxCues.push({
-      time: movesTStart + idx * moveDur,
+      time: Math.max(0, movesTStart + idx * moveDur - ONSET_RUBIK_CRANK),
       file: 'rubik-crank',
-      volume: 0.85,
+      volume: 0.68, // Reduced to 80% of prior 0.85 level
       rate: 0.96 + ((idx * 3) % 5) * 0.02,
       label: `Rubik crank ${mv.label}`,
     });
   });
 
-  // Rigid landing clack on slam impact + crisp bounce settle
+  // Clean matte-tray landing thock synced dead-on slam impact + bounce settle frames
   sfxCues.push({
-    time: solveEnd - BOUNCE_TOTAL_DUR,
+    time: Math.max(0, solveEnd - BOUNCE_TOTAL_DUR - ONSET_CUBE_LAND),
     file: 'cube-land',
     volume: 0.68,
     rate: 1.0,
     label: 'Center slam landing',
   });
   sfxCues.push({
-    time: solveEnd - 0.01,
+    time: Math.max(0, solveEnd - ONSET_CUBE_LAND),
     file: 'cube-land',
     volume: 0.42,
     rate: 1.24,
     label: 'Rigid bounce settle',
   });
 
-  // Distinct ending audio cue (Reverse Vortex for Everest, Wave Flip-Out for Swiss)
+  // Distinct ending audio cue: Everest full-length suction vortex at exact endingStart;
+  // Swiss snap cascade timed so first hit lands right as the diagonal wave tilts mid-air after upright lift
   sfxCues.push({
-    time: endingStart,
+    time: templateId === 'everest' ? endingStart : endingStart + 0.03,
     file: templateId === 'everest' ? 'vortex-exit' : 'wave-flip',
     volume: 0.82,
     rate: 1.0,
@@ -288,8 +301,6 @@ function buildSpawnerChoreography(
         floorCutoutOpacity: 0,
       };
     }
-
-    const swapRings = templateId === 'swiss';
 
     const applyCenterSpawnerPose = (
       target: { x: number; z: number },
@@ -541,7 +552,7 @@ function buildPrismChoreography(seed: number): CompiledChoreography {
   const fallDuration = 0.6;
 
   prismDropOrder.forEach((slot, idx) => {
-    const landTime = dropStart + idx * slotSpacing + fallDuration;
+    const landTime = Math.max(0, dropStart + idx * slotSpacing + fallDuration - ONSET_CUBE_LAND);
     sfxCues.push({
       time: landTime,
       file: 'cube-land',
@@ -551,15 +562,17 @@ function buildPrismChoreography(seed: number): CompiledChoreography {
     });
   });
 
+  // Trigger hollow room-echo trapdoor release right as the flaps start swinging open at holdEnd
   sfxCues.push({
-    time: holdEnd + 0.05,
+    time: Math.max(0, holdEnd - 0.004),
     file: 'trapdoor-drop',
     volume: 0.85,
     rate: 1.0,
     label: 'Trapdoor plunge',
   });
+  // Align damped close thump peak dead-on the exact frame the flaps finish closing flat shut at loopTailStart
   sfxCues.push({
-    time: holdEnd + 0.55,
+    time: Math.max(0, loopTailStart - ONSET_TRAPDOOR_CLOSE),
     file: 'trapdoor-close',
     volume: 0.78,
     rate: 1.0,
@@ -681,9 +694,10 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
   const sfxCues: SfxCue[] = [];
 
   const step = (spiralEnd - spiralStart) / neonSpiralOrder.length;
+  // Trigger pop right at easeOutBack peak snap-in (~0.70 of the 1.45*step span), compensated for 9ms peak offset
   neonSpiralOrder.forEach((slot, idx) => {
     sfxCues.push({
-      time: spiralStart + (idx + 0.72) * step,
+      time: Math.max(0, spiralStart + (idx + 1.02) * step - ONSET_CUBE_POP),
       file: 'cube-pop',
       volume: 0.42,
       rate: 0.94 + (idx % 6) * 0.035,
@@ -696,23 +710,23 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
   const moveDur = (mEnd - mStart) / solvePlan.solveMoves.length;
   solvePlan.solveMoves.forEach((mv, idx) => {
     sfxCues.push({
-      time: mStart + idx * moveDur,
+      time: Math.max(0, mStart + idx * moveDur - ONSET_RUBIK_CRANK),
       file: 'rubik-crank',
-      volume: 0.85,
+      volume: 0.68, // Reduced to 80% of prior 0.85 level
       rate: 0.96 + ((idx * 3) % 5) * 0.02,
       label: `Rubik crank ${mv.label}`,
     });
   });
 
   sfxCues.push({
-    time: solveEnd - BOUNCE_TOTAL_DUR,
+    time: Math.max(0, solveEnd - BOUNCE_TOTAL_DUR - ONSET_CUBE_LAND),
     file: 'cube-land',
     volume: 0.68,
     rate: 1.0,
     label: 'Center slam landing',
   });
   sfxCues.push({
-    time: solveEnd - 0.01,
+    time: Math.max(0, solveEnd - ONSET_CUBE_LAND),
     file: 'cube-land',
     volume: 0.42,
     rate: 1.24,
@@ -720,7 +734,7 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
   });
 
   sfxCues.push({
-    time: endingStart,
+    time: Math.max(0, endingStart - ONSET_SPIRAL_POP),
     file: 'spiral-pop',
     volume: 0.82,
     rate: 1.0,

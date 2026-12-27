@@ -32,7 +32,7 @@ export function ExportStage({ projectId }: ExportStageProps) {
     window.__STUDIO_EXPORT__ = {
       ready: true,
       projectId: item.id,
-      duration: item.duration,
+      duration: choreo.duration,
       width: item.width,
       height: item.height,
       fps: item.fps,
@@ -42,7 +42,7 @@ export function ExportStage({ projectId }: ExportStageProps) {
       },
       getSfxCues: () => choreo.sfxCues,
       renderSfxWavBase64: async () => {
-        return renderCuesToWavBase64(choreo.sfxCues, item.duration);
+        return renderCuesToWavBase64(choreo.sfxCues, choreo.duration);
       },
     };
 
