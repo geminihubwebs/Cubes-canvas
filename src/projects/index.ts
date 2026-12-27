@@ -35,6 +35,7 @@ export function projectToPlayable(project: ProjectSpec): PlayableItem {
     usedSfxFiles: tpl.usedSfxFiles,
     accentHex: tpl.accentHex,
     createdAt: project.createdAt,
+    socialCopy: project.socialCopy,
   };
 }
 

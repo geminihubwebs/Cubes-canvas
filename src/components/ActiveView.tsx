@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Check,
+  Copy,
   Maximize2,
   Minimize2,
   Pause,
@@ -50,6 +52,7 @@ export function ActiveView({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [choreo, setChoreo] = useState<CompiledChoreography | null>(null);
   const [playingSfxId, setPlayingSfxId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Reset timeline when switching active item (always starts paused, no auto-play)
   useEffect(() => {
@@ -174,6 +177,23 @@ export function ActiveView({
     setPlayingSfxId(id);
     await studioAudio.playSingle(id, 0.9, 1);
     window.setTimeout(() => setPlayingSfxId(null), 320);
+  };
+
+  const handleCopyText = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedKey(key);
+    window.setTimeout(() => {
+      setCopiedKey((curr) => (curr === key ? null : curr));
+    }, 1800);
   };
 
   const activePhase = item.phases.find(
@@ -401,27 +421,120 @@ export function ActiveView({
             </div>
           </div>
         </div>
-
-        <div className="flex items-center justify-between rounded-2xl border border-white/8 bg-[#07090F]/55 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <span
-              className="h-7 w-7 rounded-full border border-white/20"
-              style={{
-                background: `linear-gradient(135deg, ${item.backdrop.topHex}, ${item.backdrop.bottomHex})`,
-              }}
-            />
-            <div>
-              <div className="text-xs font-semibold text-white">{item.backdrop.name}</div>
-              <div className="font-mono text-[11px] text-slate-400">
-                {item.backdrop.topHex} → {item.backdrop.bottomHex}
-              </div>
-            </div>
-          </div>
-          <span className="text-xs text-slate-400">
-            {item.backdrop.reflectiveFloor ? 'Glossy Floor' : 'Matte Sweep'}
-          </span>
-        </div>
       </section>
+
+      {/* Social Copy sections (Projects only — never shown on permanent templates) */}
+      {item.kind === 'project' && item.socialCopy && (
+        <>
+          <section className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-bold tracking-tight text-white">
+                TikTok Captions
+              </h2>
+              <span className="text-xs text-slate-400">3 options · 5 hashtags</span>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+              {item.socialCopy.tiktokCaptions.map((caption, idx) => {
+                const key = `tiktok-${item.id}-${idx}`;
+                const isCopied = copiedKey === key;
+                return (
+                  <div
+                    key={key}
+                    className="relative flex w-72 shrink-0 flex-col rounded-2xl border border-white/10 bg-[#07090F]/65 p-4 pr-12"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(key, caption)}
+                      aria-label={isCopied ? `Copied TikTok caption ${idx + 1}` : `Copy TikTok caption ${idx + 1}`}
+                      className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-slate-300 transition-colors hover:border-white/30 hover:text-white cursor-pointer"
+                    >
+                      {isCopied ? <Check className="h-3.5 w-3.5 text-[#FACC15]" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                      Option {idx + 1}
+                    </span>
+                    <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-200">
+                      {caption}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-bold tracking-tight text-white">
+                YouTube Titles
+              </h2>
+              <span className="text-xs text-slate-400">3 options · 1 hashtag</span>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+              {item.socialCopy.youtubeTitles.map((title, idx) => {
+                const key = `yt-title-${item.id}-${idx}`;
+                const isCopied = copiedKey === key;
+                return (
+                  <div
+                    key={key}
+                    className="relative flex w-72 shrink-0 flex-col rounded-2xl border border-white/10 bg-[#07090F]/65 p-4 pr-12"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(key, title)}
+                      aria-label={isCopied ? `Copied YouTube title ${idx + 1}` : `Copy YouTube title ${idx + 1}`}
+                      className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-slate-300 transition-colors hover:border-white/30 hover:text-white cursor-pointer"
+                    >
+                      {isCopied ? <Check className="h-3.5 w-3.5 text-[#FACC15]" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                      Title {idx + 1}
+                    </span>
+                    <p className="mt-2 font-display text-sm font-semibold leading-snug text-white">
+                      {title}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-bold tracking-tight text-white">
+                YouTube Descriptions
+              </h2>
+              <span className="text-xs text-slate-400">Paired 1–3 · 5 hashtags</span>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+              {item.socialCopy.youtubeDescriptions.map((desc, idx) => {
+                const key = `yt-desc-${item.id}-${idx}`;
+                const isCopied = copiedKey === key;
+                return (
+                  <div
+                    key={key}
+                    className="relative flex w-80 shrink-0 flex-col rounded-2xl border border-white/10 bg-[#07090F]/65 p-4 pr-12"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(key, desc)}
+                      aria-label={isCopied ? `Copied YouTube description ${idx + 1}` : `Copy YouTube description ${idx + 1}`}
+                      className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-slate-300 transition-colors hover:border-white/30 hover:text-white cursor-pointer"
+                    >
+                      {isCopied ? <Check className="h-3.5 w-3.5 text-[#FACC15]" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                      For Title {idx + 1}
+                    </span>
+                    <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-200">
+                      {desc}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
 
       {/* Sound Effects Overview (replaces Animation Overview) */}
       <section className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">

@@ -10,10 +10,11 @@ export type SfxFileId =
   | 'rubik-crank'
   | 'cube-pop'
   | 'cube-land'
-  | 'scale-whoosh'
+  | 'vortex-exit'
+  | 'wave-flip'
+  | 'spiral-pop'
   | 'trapdoor-drop'
-  | 'trapdoor-close'
-  | 'mosaic-vanish';
+  | 'trapdoor-close';
 
 export interface SfxAssetInfo {
   id: SfxFileId;
@@ -58,7 +59,14 @@ export interface TemplateSpec {
   fps: 60;
   width: 1080;
   height: 1920;
-  endingStyle: 'Uniform Scale-Down' | 'Scale-Down Block' | 'Trapdoor Drop & Close' | 'Instant Pop-Out';
+  endingStyle:
+    | 'Reverse Vortex'
+    | 'Rim-Safe Wave Flip-Out'
+    | 'Outward Spiral Vanish'
+    | 'Uniform Scale-Down'
+    | 'Scale-Down Block'
+    | 'Trapdoor Drop & Close'
+    | 'Instant Pop-Out';
   cameraBehavior: string;
   mockupImage: string;
   mockupLabel: string;
@@ -70,6 +78,15 @@ export interface TemplateSpec {
   phases: TemplatePhase[];
   usedSfxFiles: SfxFileId[];
   accentHex: string;
+}
+
+export interface SocialCopy {
+  /** 3 distinct TikTok captions referencing both the image & Rubik's cube solving; each has 5 lowercase hashtags incl. #cubecanvas */
+  tiktokCaptions: [string, string, string];
+  /** 3 distinct YouTube Shorts titles referencing both the image & Rubik's cube solving; each has 1 hashtag (index 0 always has #shorts) */
+  youtubeTitles: [string, string, string];
+  /** 3 descriptions paired 1-to-1 with youtubeTitles (copied separately); each has 5 lowercase hashtags */
+  youtubeDescriptions: [string, string, string];
 }
 
 export interface ProjectSpec {
@@ -86,6 +103,7 @@ export interface ProjectSpec {
   width: number;
   height: number;
   notes?: string;
+  socialCopy?: SocialCopy;
 }
 
 export interface PlayableItem {
@@ -108,6 +126,7 @@ export interface PlayableItem {
   usedSfxFiles: SfxFileId[];
   accentHex: string;
   createdAt?: string;
+  socialCopy?: SocialCopy;
 }
 
 export interface StudioExportBridge {

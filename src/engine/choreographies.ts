@@ -13,6 +13,14 @@ import {
 import { CUBE_SIZE, CUBIE_SIZE, TRAY_FLOOR_THICKNESS, TRAY_WALL_HEIGHT, getCubeSlotPosition } from './rubiksGeometry';
 import { buildSolvePlan, type SolvePlan } from './cubeMath';
 import { DEFAULT_TEMPLATE_CAMERAS } from './defaultCameras';
+import {
+  TEMPLATE_DEFAULT_SEEDS,
+  getInnerRingOrder,
+  getNeonSpiralOrder,
+  getOuterRingOrder,
+  getPrismDropOrder,
+  getProjectMoveCount,
+} from './arrangementRules';
 
 export interface CubePose {
   visible: boolean;
@@ -39,45 +47,6 @@ export interface SceneFrameState {
   shadowOpacity: number;
   floorCutoutOpacity: number; // 1 = bright hole visible under hollow tray in Prism
 }
-
-/**
- * Exact outer border placement order matching Everest & Swiss reference MP4s:
- * 4 corners first -> 4 edge midpoints -> 8 remaining border slots.
- */
-const OUTER_RING_ORDER: Array<[number, number]> = [
-  [4, 0], [0, 4], [0, 0], [4, 4],
-  [0, 2], [4, 2], [2, 0], [2, 4],
-  [0, 1], [0, 3], [4, 1], [4, 3],
-  [1, 0], [3, 0], [1, 4], [3, 4],
-];
-
-/** Inner 8-cube ring around center (2,2) */
-const INNER_RING_ORDER: Array<[number, number]> = [
-  [1, 1], [1, 2], [1, 3],
-  [2, 3], [3, 3], [3, 2],
-  [3, 1], [2, 1],
-];
-
-/** Counter-clockwise inward spiral starting at bottom-left (Neon) */
-const NEON_SPIRAL_ORDER: Array<[number, number]> = [
-  [4, 0], [4, 1], [4, 2], [4, 3], [4, 4],
-  [3, 4], [2, 4], [1, 4], [0, 4],
-  [0, 3], [0, 2], [0, 1], [0, 0],
-  [1, 0], [2, 0], [3, 0],
-  [3, 1], [3, 2], [3, 3], [2, 3],
-  [1, 3], [1, 2], [1, 1], [2, 1],
-];
-
-/** Column-by-column left -> right, bottom -> top within each column (Prism) */
-const PRISM_DROP_ORDER: Array<[number, number]> = (() => {
-  const list: Array<[number, number]> = [];
-  for (let col = 0; col < 5; col++) {
-    for (let row = 4; row >= 0; row--) {
-      list.push([row, col]);
-    }
-  }
-  return list;
-})();
 
 const REST_CUBE_Y = TRAY_FLOOR_THICKNESS + CUBE_SIZE / 2;
 /** Full clear height above surrounding cubes so bottom of center cube floats with clean air gap */
@@ -117,40 +86,80 @@ const BOUNCE_DOWN_DUR = 3 / 60;
 const BOUNCE_TOTAL_DUR = BOUNCE_UP_DUR + BOUNCE_DOWN_DUR;
 const SLAM_DUR = 0.14;
 const BOUNCE_HEIGHT = CUBIE_SIZE * 0.5;
+/** Per-move solve duration (0.7x speed of prior ~0.2248s/move) so total solve time scales dynamically with move count */
+const PER_MOVE_DUR = 0.32;
 
 const easeOutQuad = (p: number) => 1 - (1 - p) * (1 - p);
 const easeInQuad = (p: number) => p * p;
 
-function computeCenterCubeY(t: number, solveStart: number, solveEnd: number): number {
+function computeCenterCubePose(
+  t: number,
+  solveStart: number,
+  solveEnd: number,
+  seed: number
+): { pos: [number, number, number]; rot: [number, number, number] } {
   const liftDur = 0.22;
   const slamEnd = solveEnd - BOUNCE_TOTAL_DUR;
   const slamStart = slamEnd - SLAM_DUR;
   const bounceUpEnd = slamEnd + BOUNCE_UP_DUR;
   const bounceDownEnd = solveEnd;
 
-  if (t <= solveStart) return REST_CUBE_Y;
+  if (t <= solveStart) return { pos: [0, REST_CUBE_Y, 0], rot: [0, 0, 0] };
   if (t < solveStart + liftDur) {
     const p = clamp01((t - solveStart) / liftDur);
-    return lerp(REST_CUBE_Y, CENTER_SOLVE_LIFT_Y, easeOutCubic(p));
+    return {
+      pos: [0, lerp(REST_CUBE_Y, CENTER_SOLVE_LIFT_Y, easeOutCubic(p)), 0],
+      rot: [0, 0, 0],
+    };
   }
   if (t < slamStart) {
-    return CENTER_SOLVE_LIFT_Y;
+    // Organic weightless hovering using layered, asymmetric sine/cosine waves.
+    // Envelope smoothly eases from 0 -> 1 after lift and back 1 -> 0 before slam so landing is dead flat.
+    const hoverStart = solveStart + liftDur;
+    const hoverSpan = Math.max(0.01, slamStart - hoverStart);
+    const u = t - hoverStart;
+    const envIn = easeOutCubic(clamp01(u / 0.16));
+    const envOut = easeOutCubic(clamp01((slamStart - t) / 0.16));
+    const env = Math.min(envIn, envOut, hoverSpan < 0.2 ? 0.4 : 1);
+    const p1 = (Math.abs(seed) % 31) * 0.21;
+    const p2 = (Math.abs(seed * 7) % 29) * 0.23;
+
+    const dy = (Math.sin(u * 3.1 + p1) * 0.095 + Math.sin(u * 5.7 + p2) * 0.036) * env;
+    const dx = (Math.sin(u * 2.2 + p2) * 0.036 + Math.cos(u * 4.1 + p1) * 0.015) * env;
+    const dz = (Math.cos(u * 1.9 + p1) * 0.032 + Math.sin(u * 4.4 + p2) * 0.014) * env;
+    const rx = Math.sin(u * 2.5 + p1) * 0.044 * env; // ~2.5° gentle pitch
+    const ry = Math.sin(u * 1.6 + p2) * 0.036 * env; // ~2.1° gentle yaw
+    const rz = Math.cos(u * 2.3 + p2) * 0.04 * env;  // ~2.3° gentle roll
+
+    return {
+      pos: [dx, CENTER_SOLVE_LIFT_Y + dy, dz],
+      rot: [rx, ry, rz],
+    };
   }
   if (t < slamEnd) {
     const p = clamp01((t - slamStart) / SLAM_DUR);
-    return lerp(CENTER_SOLVE_LIFT_Y, REST_CUBE_Y, easeInQuad(p));
+    return {
+      pos: [0, lerp(CENTER_SOLVE_LIFT_Y, REST_CUBE_Y, easeInQuad(p)), 0],
+      rot: [0, 0, 0],
+    };
   }
   if (t < bounceUpEnd) {
     // Zero pause: rebounds instantaneously on contact along a natural decelerating arc
     const p = clamp01((t - slamEnd) / BOUNCE_UP_DUR);
-    return REST_CUBE_Y + BOUNCE_HEIGHT * easeOutQuad(p);
+    return {
+      pos: [0, REST_CUBE_Y + BOUNCE_HEIGHT * easeOutQuad(p), 0],
+      rot: [0, 0, 0],
+    };
   }
   if (t < bounceDownEnd) {
     // Natural gravity acceleration back flush onto the tray floor
     const p = clamp01((t - bounceUpEnd) / BOUNCE_DOWN_DUR);
-    return REST_CUBE_Y + BOUNCE_HEIGHT * (1 - easeInQuad(p));
+    return {
+      pos: [0, REST_CUBE_Y + BOUNCE_HEIGHT * (1 - easeInQuad(p)), 0],
+      rot: [0, 0, 0],
+    };
   }
-  return REST_CUBE_Y;
+  return { pos: [0, REST_CUBE_Y, 0], rot: [0, 0, 0] };
 }
 
 /** Static high-angle front-elevated camera saved in defaultCameras.ts */
@@ -176,39 +185,42 @@ function buildSpawnerChoreography(
   loopTailStart: number,
   moveCount: number
 ): CompiledChoreography {
+  const defaultSeed = TEMPLATE_DEFAULT_SEEDS[templateId];
+  const outerOrder = getOuterRingOrder(seed, defaultSeed);
+  const innerOrder = getInnerRingOrder(seed, defaultSeed);
   const rng = createSeededRng(seed + 17);
   const solvePlan = buildSolvePlan(seed, moveCount);
   const sfxCues: SfxCue[] = [];
 
   const outerStart = 0.12;
-  const outerStep = (outerEnd - outerStart) / OUTER_RING_ORDER.length;
-  const outerDirs = OUTER_RING_ORDER.map(() => (rng() < 0.5 ? 1 : -1));
+  const outerStep = (outerEnd - outerStart) / outerOrder.length;
+  const outerDirs = outerOrder.map(() => (rng() < 0.5 ? 1 : -1));
 
-  OUTER_RING_ORDER.forEach((slot, idx) => {
+  outerOrder.forEach((slot, idx) => {
     const landTime = outerStart + (idx + 0.85) * outerStep;
     sfxCues.push({
       time: landTime,
       file: 'cube-pop',
-      volume: idx < 4 ? 0.5 : 0.36,
+      volume: idx < 4 ? 0.52 : 0.42,
       rate: 0.92 + (idx % 5) * 0.04,
       label: `Outer cube (${slot[0] + 1},${slot[1] + 1})`,
     });
   });
 
   const innerStart = outerEnd;
-  const innerStep = (innerEnd - innerStart) / INNER_RING_ORDER.length;
-  INNER_RING_ORDER.forEach((slot, idx) => {
+  const innerStep = (innerEnd - innerStart) / innerOrder.length;
+  innerOrder.forEach((slot, idx) => {
     const landTime = innerStart + (idx + 0.82) * innerStep;
     sfxCues.push({
       time: landTime,
       file: 'cube-pop',
-      volume: 0.42,
+      volume: 0.45,
       rate: 1.02 + (idx % 4) * 0.04,
       label: `Inner cube (${slot[0] + 1},${slot[1] + 1})`,
     });
   });
 
-  // Crisp fast solve moves finish right before the slam-down drop
+  // Crisp solve moves at 0.7x speed finish right before the slam-down drop
   const movesTStart = solveStart + 0.24;
   const movesTEnd = solveEnd - BOUNCE_TOTAL_DUR - SLAM_DUR - 0.03;
   const moveDur = (movesTEnd - movesTStart) / solvePlan.solveMoves.length;
@@ -226,28 +238,35 @@ function buildSpawnerChoreography(
   sfxCues.push({
     time: solveEnd - BOUNCE_TOTAL_DUR,
     file: 'cube-land',
-    volume: 0.72,
+    volume: 0.68,
     rate: 1.0,
     label: 'Center slam landing',
   });
   sfxCues.push({
     time: solveEnd - 0.01,
     file: 'cube-land',
-    volume: 0.44,
+    volume: 0.42,
     rate: 1.24,
     label: 'Rigid bounce settle',
   });
 
-  // Uniform 0.5s scale-down into center (instant pop-out disabled across all templates)
+  // Distinct ending audio cue (Reverse Vortex for Everest, Wave Flip-Out for Swiss)
   sfxCues.push({
     time: endingStart,
-    file: 'scale-whoosh',
-    volume: 0.74,
-    rate: 1.05,
-    label: 'Uniform scale-down ending',
+    file: templateId === 'everest' ? 'vortex-exit' : 'wave-flip',
+    volume: 0.82,
+    rate: 1.0,
+    label: templateId === 'everest' ? 'Reverse vortex exit' : 'Wave flip-out exit',
   });
 
   sfxCues.sort((a, b) => a.time - b.time);
+
+  // Reverse vortex order for Everest (outer ring reversed -> inner ring reversed -> center last)
+  const vortexOrder: Array<[number, number]> = [
+    ...[...outerOrder].reverse(),
+    ...[...innerOrder].reverse(),
+    [2, 2],
+  ];
 
   const evaluate = (rawT: number): SceneFrameState => {
     const t = Math.max(0, Math.min(duration, rawT));
@@ -346,8 +365,8 @@ function buildSpawnerChoreography(
     };
 
     // 1. Outer Ring (Everest: center spawner fly-out; Swiss: swapped to rim-cleared flip-in-place)
-    for (let i = 0; i < OUTER_RING_ORDER.length; i++) {
-      const [row, col] = OUTER_RING_ORDER[i];
+    for (let i = 0; i < outerOrder.length; i++) {
+      const [row, col] = outerOrder[i];
       const idx = createCubeSlotIndex(row, col);
       const tStart = outerStart + i * outerStep;
       const tEnd = swapRings ? tStart + outerStep * 1.12 : tStart + outerStep;
@@ -364,8 +383,8 @@ function buildSpawnerChoreography(
     }
 
     // 2. Inner Ring (Everest: flip-in-place; Swiss: swapped to center spawner fly-out)
-    for (let i = 0; i < INNER_RING_ORDER.length; i++) {
-      const [row, col] = INNER_RING_ORDER[i];
+    for (let i = 0; i < innerOrder.length; i++) {
+      const [row, col] = innerOrder[i];
       const idx = createCubeSlotIndex(row, col);
       const tStart = innerStart + i * innerStep;
       const tEnd = swapRings ? tStart + innerStep : tStart + innerStep * 1.12;
@@ -381,13 +400,13 @@ function buildSpawnerChoreography(
       }
     }
 
-    // 3. Center cube (row 2, col 2) strictly at x=0, z=0, zero tilt, lifted clear above neighbors + slam bounce
+    // 3. Center cube (row 2, col 2) hovers naturally during solving, then slams dead flat + 4f/3f bounce
     const centerIdx = createCubeSlotIndex(2, 2);
     let centerSolve = { active: false, moveIndex: solvePlan.solveMoves.length, moveProgress: 1 };
 
     if (t >= solveStart) {
       if (t < solveEnd) {
-        const yPos = computeCenterCubeY(t, solveStart, solveEnd);
+        const centerPose = computeCenterCubePose(t, solveStart, solveEnd, seed);
         let moveIdx = 0;
         let moveProgress = 0;
         if (t >= movesTEnd) {
@@ -403,8 +422,8 @@ function buildSpawnerChoreography(
 
         cubes[centerIdx] = {
           visible: true,
-          pos: [0, yPos, 0],
-          rot: [0, 0, 0],
+          pos: centerPose.pos,
+          rot: centerPose.rot,
           scale: 1,
         };
       } else {
@@ -412,14 +431,80 @@ function buildSpawnerChoreography(
       }
     }
 
-    // 4. All 25 cubes smoothly scale down together into center over final 0.5s before video end
-    let mosaicScale = 1;
+    // 4. Unique empty-tray ending per template
+    const mosaicScale = 1;
     const mosaicOffsetY = 0;
     let mosaicVisible = true;
     if (t >= endingStart) {
-      const p = clamp01((t - endingStart) / Math.max(0.05, loopTailStart - endingStart));
-      mosaicScale = Math.max(0.001, 1 - easeInCubic(p));
-      mosaicVisible = p < 0.99;
+      const endSpan = Math.max(0.05, loopTailStart - endingStart);
+      const ep = clamp01((t - endingStart) / endSpan);
+
+      if (templateId === 'everest') {
+        // Everest — Reverse Vortex: peel cubes back into the center spawner along curved inward arcs
+        for (let i = 0; i < vortexOrder.length; i++) {
+          const [row, col] = vortexOrder[i];
+          const idx = createCubeSlotIndex(row, col);
+          const base = getCubeSlotPosition(row, col);
+          const start = (i / vortexOrder.length) * 0.56;
+          const localDur = 0.44;
+          const p = clamp01((ep - start) / localDur);
+          if (p <= 0) continue;
+          if (p >= 0.99) {
+            cubes[idx].visible = false;
+            continue;
+          }
+          const pull = easeInCubic(p);
+          const spin = pull * Math.PI * 1.8 * (i % 2 === 0 ? 1 : -1);
+          const lift = Math.sin(p * Math.PI) * 0.92;
+          cubes[idx] = {
+            visible: true,
+            pos: [lerp(base.x, 0, pull), REST_CUBE_Y + lift + pull * 0.42, lerp(base.z, 0, pull)],
+            rot: [spin * 0.45, spin, spin * 0.2],
+            scale: Math.max(0.01, 1 - easeInQuad(p)),
+          };
+        }
+        mosaicVisible = ep < 0.995;
+      } else {
+        // Swiss — Rim-Safe Wave Flip-Out: lift cleanly clear of tray rim first, then flip & shrink to zero
+        for (let row = 0; row < 5; row++) {
+          for (let col = 0; col < 5; col++) {
+            const idx = createCubeSlotIndex(row, col);
+            const base = getCubeSlotPosition(row, col);
+            const wave = (row + col) / 8; // diagonal wave 0..1
+            const start = wave * 0.46;
+            const localDur = 0.54;
+            const p = clamp01((ep - start) / localDur);
+            if (p <= 0) continue;
+            if (p >= 0.99) {
+              cubes[idx].visible = false;
+              continue;
+            }
+            if (p < 0.36) {
+              // Upright vertical lift straight out of the tray (zero wall contact)
+              const lp = easeOutCubic(p / 0.36);
+              cubes[idx] = {
+                visible: true,
+                pos: [base.x, lerp(REST_CUBE_Y, TRAY_WALL_HEIGHT + CUBE_SIZE / 2 + 0.16, lp), base.z],
+                rot: [0, 0, 0],
+                scale: 1,
+              };
+            } else {
+              // Mid-air flip & shrink strictly clear above the tray rim
+              const fp = clamp01((p - 0.36) / 0.64);
+              const flip = easeInCubic(fp) * Math.PI * 0.85;
+              const s = Math.max(0.01, 1 - easeInQuad(fp));
+              const liftY = TRAY_WALL_HEIGHT + CUBE_SIZE / 2 + 0.16 + fp * 0.95;
+              cubes[idx] = {
+                visible: true,
+                pos: [base.x, liftY, base.z],
+                rot: [flip * ((row + col) % 2 === 0 ? 1 : -1), flip * 0.3, flip * 0.2],
+                scale: s,
+              };
+            }
+          }
+        }
+        mosaicVisible = ep < 0.995;
+      }
     }
 
     return {
@@ -442,24 +527,25 @@ function buildSpawnerChoreography(
 }
 
 function buildPrismChoreography(seed: number): CompiledChoreography {
-  const duration = 7.6;
+  const duration = 8.9;
   const dropStart = 0.08;
-  const dropPhaseEnd = 5.2;
-  const holdEnd = 6.2; // Exact 1.0s overhead showcase hold!
-  const loopTailStart = 7.1;
+  const dropPhaseEnd = 6.48;
+  const holdEnd = 7.48; // Exact 1.0s overhead showcase hold!
+  const loopTailStart = 8.38;
 
   const solvePlan = buildSolvePlan(seed, 0);
   const sfxCues: SfxCue[] = [];
 
-  const slotSpacing = (dropPhaseEnd - 0.52 - dropStart) / PRISM_DROP_ORDER.length;
-  const fallDuration = 0.48;
+  const prismDropOrder = getPrismDropOrder(seed, TEMPLATE_DEFAULT_SEEDS.prism);
+  const slotSpacing = (dropPhaseEnd - 0.65 - dropStart) / prismDropOrder.length;
+  const fallDuration = 0.6;
 
-  PRISM_DROP_ORDER.forEach((slot, idx) => {
+  prismDropOrder.forEach((slot, idx) => {
     const landTime = dropStart + idx * slotSpacing + fallDuration;
     sfxCues.push({
       time: landTime,
       file: 'cube-land',
-      volume: 0.44,
+      volume: 0.52,
       rate: 0.92 + ((idx * 3) % 6) * 0.03,
       label: `Drop land (${slot[0] + 1},${slot[1] + 1})`,
     });
@@ -468,14 +554,14 @@ function buildPrismChoreography(seed: number): CompiledChoreography {
   sfxCues.push({
     time: holdEnd + 0.05,
     file: 'trapdoor-drop',
-    volume: 0.8,
+    volume: 0.85,
     rate: 1.0,
     label: 'Trapdoor plunge',
   });
   sfxCues.push({
     time: holdEnd + 0.55,
     file: 'trapdoor-close',
-    volume: 0.68,
+    volume: 0.78,
     rate: 1.0,
     label: 'Bottom flaps close',
   });
@@ -487,7 +573,7 @@ function buildPrismChoreography(seed: number): CompiledChoreography {
     const cubes = emptyCubes();
 
     // Dynamic vertical tilt-up-and-return camera
-    const tiltUp = easeInOutCubic(clamp01((t - 4.45) / 0.95));
+    const tiltUp = easeInOutCubic(clamp01((t - 5.65) / 1.05));
     const tiltDown = easeInOutCubic(clamp01((t - (holdEnd + 0.04)) / 0.78));
     const camBlend = Math.max(0, tiltUp * (1 - tiltDown));
 
@@ -519,8 +605,8 @@ function buildPrismChoreography(seed: number): CompiledChoreography {
       };
     }
 
-    for (let i = 0; i < PRISM_DROP_ORDER.length; i++) {
-      const [row, col] = PRISM_DROP_ORDER[i];
+    for (let i = 0; i < prismDropOrder.length; i++) {
+      const [row, col] = prismDropOrder[i];
       const idx = createCubeSlotIndex(row, col);
       const tStart = dropStart + i * slotSpacing;
       const tEnd = tStart + fallDuration;
@@ -581,23 +667,25 @@ function buildPrismChoreography(seed: number): CompiledChoreography {
 }
 
 function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreography {
-  const duration = 6.2;
   const spiralStart = 0.1;
-  const spiralEnd = 2.2;
-  const solveStart = 2.2;
-  const solveEnd = 4.75; // Crisp 9-move solve (8–11 random) + visible 5f/4f slam bounce
-  const endingStart = 5.7; // 0.95s finished image hold -> 0.5s uniform scale-down into center
-  const loopTailStart = 6.16;
+  const spiralEnd = 2.73; // 0.8x fill speed (2.1s / 0.8 = 2.625s span)
+  const solveStart = 2.73;
+  const solveEnd = solveStart + 0.24 + moveCount * PER_MOVE_DUR + 0.03 + SLAM_DUR + BOUNCE_TOTAL_DUR;
+  const endingStart = solveEnd + 0.95; // 0.95s finished image hold -> outward spiral vanish
+  const loopTailStart = endingStart + 0.46;
+  const duration = Number((endingStart + 0.51).toFixed(2)); // 7.6s for 9 moves, scales dynamically for 8–11
 
+  const neonSpiralOrder = getNeonSpiralOrder(seed, TEMPLATE_DEFAULT_SEEDS.neon);
+  const outwardVanishOrder: Array<[number, number]> = [[2, 2], ...[...neonSpiralOrder].reverse()];
   const solvePlan = buildSolvePlan(seed, moveCount);
   const sfxCues: SfxCue[] = [];
 
-  const step = (spiralEnd - spiralStart) / NEON_SPIRAL_ORDER.length;
-  NEON_SPIRAL_ORDER.forEach((slot, idx) => {
+  const step = (spiralEnd - spiralStart) / neonSpiralOrder.length;
+  neonSpiralOrder.forEach((slot, idx) => {
     sfxCues.push({
       time: spiralStart + (idx + 0.72) * step,
       file: 'cube-pop',
-      volume: 0.34,
+      volume: 0.42,
       rate: 0.94 + (idx % 6) * 0.035,
       label: `Spiral cube (${slot[0] + 1},${slot[1] + 1})`,
     });
@@ -619,24 +707,24 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
   sfxCues.push({
     time: solveEnd - BOUNCE_TOTAL_DUR,
     file: 'cube-land',
-    volume: 0.72,
+    volume: 0.68,
     rate: 1.0,
     label: 'Center slam landing',
   });
   sfxCues.push({
     time: solveEnd - 0.01,
     file: 'cube-land',
-    volume: 0.44,
+    volume: 0.42,
     rate: 1.24,
     label: 'Rigid bounce settle',
   });
 
   sfxCues.push({
     time: endingStart,
-    file: 'scale-whoosh',
-    volume: 0.74,
-    rate: 1.05,
-    label: 'Uniform scale-down ending',
+    file: 'spiral-pop',
+    volume: 0.82,
+    rate: 1.0,
+    label: 'Outward spiral vanish',
   });
 
   sfxCues.sort((a, b) => a.time - b.time);
@@ -662,8 +750,8 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
       };
     }
 
-    for (let i = 0; i < NEON_SPIRAL_ORDER.length; i++) {
-      const [row, col] = NEON_SPIRAL_ORDER[i];
+    for (let i = 0; i < neonSpiralOrder.length; i++) {
+      const [row, col] = neonSpiralOrder[i];
       const idx = createCubeSlotIndex(row, col);
       const tStart = spiralStart + i * step;
       const tEnd = tStart + step * 1.45;
@@ -684,13 +772,13 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
       }
     }
 
-    // Center cube strictly centered at (0, y, 0), lifted clear above neighbors, fast slam + rigid bounce
+    // Center cube hovers naturally while solving, then slams dead flat + 4f/3f half-cubie bounce
     const centerIdx = createCubeSlotIndex(2, 2);
     let centerSolve = { active: false, moveIndex: solvePlan.solveMoves.length, moveProgress: 1 };
 
     if (t >= solveStart) {
       if (t < solveEnd) {
-        const yPos = computeCenterCubeY(t, solveStart, solveEnd);
+        const centerPose = computeCenterCubePose(t, solveStart, solveEnd, seed);
         let moveIdx = 0;
         let moveProgress = 0;
         if (t >= mEnd) {
@@ -705,8 +793,8 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
 
         cubes[centerIdx] = {
           visible: true,
-          pos: [0, yPos, 0],
-          rot: [0, 0, 0],
+          pos: centerPose.pos,
+          rot: centerPose.rot,
           scale: 1,
         };
       } else {
@@ -714,12 +802,33 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
       }
     }
 
-    let mosaicScale = 1;
+    // Neon — Outward Spiral Vanish: ripples outward from center cube, each giving a crisp lift-pop to zero
+    const mosaicScale = 1;
     let mosaicVisible = true;
     if (t >= endingStart) {
-      const p = clamp01((t - endingStart) / Math.max(0.05, loopTailStart - endingStart));
-      mosaicScale = Math.max(0.001, 1 - easeInCubic(p));
-      mosaicVisible = p < 0.99;
+      const ep = clamp01((t - endingStart) / Math.max(0.05, loopTailStart - endingStart));
+      for (let i = 0; i < outwardVanishOrder.length; i++) {
+        const [row, col] = outwardVanishOrder[i];
+        const idx = createCubeSlotIndex(row, col);
+        const base = getCubeSlotPosition(row, col);
+        const start = (i / outwardVanishOrder.length) * 0.62;
+        const localDur = 0.38;
+        const p = clamp01((ep - start) / localDur);
+        if (p <= 0) continue;
+        if (p >= 0.99) {
+          cubes[idx].visible = false;
+          continue;
+        }
+        const popLift = Math.sin(p * Math.PI) * 0.34;
+        const sc = Math.max(0.01, 1 - easeInCubic(p));
+        cubes[idx] = {
+          visible: true,
+          pos: [base.x, REST_CUBE_Y + popLift, base.z],
+          rot: [0, easeInQuad(p) * 0.45, 0],
+          scale: sc,
+        };
+      }
+      mosaicVisible = ep < 0.995;
     }
 
     return {
@@ -743,16 +852,27 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
 
 export function compileChoreography(templateId: TemplateId, seed: number): CompiledChoreography {
   // Default template move counts: Everest=9, Swiss=8, Neon=9.
-  // Created projects with custom seeds vary randomly across [8, 9, 10, 11].
-  const randomProjectMoves = 8 + (Math.abs(seed) % 4);
-  const everestMoveCount = seed === 40821 ? 9 : randomProjectMoves;
-  const swissMoveCount = seed === 19283 ? 8 : randomProjectMoves;
-  const neonMoveCount = seed === 90451 ? 9 : randomProjectMoves;
+  // Created projects with custom seeds vary randomly across [8, 9, 10, 11] + arrangement order.
+  const everestMoveCount = getProjectMoveCount(seed, TEMPLATE_DEFAULT_SEEDS.everest, 9);
+  const swissMoveCount = getProjectMoveCount(seed, TEMPLATE_DEFAULT_SEEDS.swiss, 8);
+  const neonMoveCount = getProjectMoveCount(seed, TEMPLATE_DEFAULT_SEEDS.neon, 9);
   switch (templateId) {
-    case 'everest':
-      return buildSpawnerChoreography('everest', seed, 8.3, 2.6, 4.3, 4.3, 6.85, 7.8, 8.26, everestMoveCount);
-    case 'swiss':
-      return buildSpawnerChoreography('swiss', seed, 8.35, 2.6, 4.3, 4.3, 6.85, 7.85, 8.3, swissMoveCount);
+    case 'everest': {
+      const solveStart = 5.35; // 0.8x outer (0.12-3.22) + inner (3.22-5.35)
+      const solveEnd = solveStart + 0.24 + everestMoveCount * PER_MOVE_DUR + 0.03 + SLAM_DUR + BOUNCE_TOTAL_DUR;
+      const endingStart = solveEnd + 0.95;
+      const loopTailStart = endingStart + 0.46;
+      const duration = Number((endingStart + 0.49).toFixed(2)); // 10.2s for 9 moves
+      return buildSpawnerChoreography('everest', seed, duration, 3.22, 5.35, solveStart, solveEnd, endingStart, loopTailStart, everestMoveCount);
+    }
+    case 'swiss': {
+      const solveStart = 5.35; // 0.8x outer (0.12-3.22) + inner (3.22-5.35)
+      const solveEnd = solveStart + 0.24 + swissMoveCount * PER_MOVE_DUR + 0.03 + SLAM_DUR + BOUNCE_TOTAL_DUR;
+      const endingStart = solveEnd + 1.0; // Exact 1.0s finished showcase hold
+      const loopTailStart = endingStart + 0.45;
+      const duration = Number((endingStart + 0.5).toFixed(2)); // Exact 0.5s ending -> 9.94s for 8 moves
+      return buildSpawnerChoreography('swiss', seed, duration, 3.22, 5.35, solveStart, solveEnd, endingStart, loopTailStart, swissMoveCount);
+    }
     case 'prism':
       return buildPrismChoreography(seed);
     case 'neon':
