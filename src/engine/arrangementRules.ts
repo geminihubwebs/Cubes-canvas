@@ -18,15 +18,16 @@ export const TEMPLATE_DEFAULT_SEEDS = {
 
 /**
  * Standing rules for bespoke social copy attached to every created project (never templates):
- * - Tone: casual, natural, human-sounding — NEVER mention cube counts (e.g. "25 cubes")
- *   or solve move counts (e.g. "10 moves", "9-move solve"). Still okay to mention the
- *   center cube, Rubik's cube solving, or the reveal naturally.
- * - TikTok captions: 3 distinct options about both the image & Rubik's cube solving,
- *   each with EXACTLY 5 lowercase hashtags always including `#cubecanvas`.
- * - YouTube titles: 3 distinct Shorts-length options about both the image & Rubik's cube solving,
- *   each with EXACTLY 1 hashtag (option 1 ALWAYS includes `#shorts`; options 2 & 3 use another tag).
- * - YouTube descriptions: 3 options paired 1↔1 with the 3 YouTube titles (copied separately),
- *   each with an engagement prompt and EXACTLY 5 lowercase hashtags.
+ * - Tone: casual, natural, YouTube/TikTok-friendly — NEVER mention cube counts (e.g. "25 cubes")
+ *   or solve move counts (e.g. "10 moves", "9-move solve"). Still okay to mention the center cube naturally.
+ * - Emojis: allowed (optional, never forced) in captions, titles, and descriptions whenever they fit the mood.
+ * - 3 randomized angles per set (both TikTok captions & YouTube titles/descriptions):
+ *   1) "Making a <subject> Rubik's cube mosaic..."
+ *   2) "Satisfying ASMR <subject> Rubik's cube..."
+ *   3) A natural hook/description tailored to the video itself.
+ * - TikTok captions: 3 distinct options, EXACTLY 5 lowercase hashtags each always including `#cubecanvas`.
+ * - YouTube titles: 3 distinct Shorts-length options, EXACTLY 1 hashtag each (Title 1 always `#shorts`).
+ * - YouTube descriptions: 3 options paired 1↔1 with titles (copied separately), EXACTLY 5 lowercase hashtags each.
  */
 export const SOCIAL_COPY_RULES = {
   tiktokCaptionCount: 3,
@@ -42,6 +43,8 @@ export const SOCIAL_COPY_RULES = {
   noCubeCounts: true,
   noMoveCounts: true,
   casualToneOnly: true,
+  emojisAllowed: true,
+  copyAngles: ['making-mosaic', 'satisfying-asmr', 'natural-hook'] as const,
 } as const;
 
 export const CANONICAL_OUTER_RING: Array<[number, number]> = [

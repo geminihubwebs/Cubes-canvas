@@ -5,7 +5,22 @@ import { ActiveView } from './components/ActiveView';
 import { ProjectsView } from './components/ProjectsView';
 import { VaultView } from './components/VaultView';
 import { ExportStage } from './components/ExportStage';
-import { PROJECTS } from './projects';
+import { PROJECTS, projectToPlayable } from './projects';
+
+function getMostRecentPlayable(): PlayableItem | null {
+  if (PROJECTS.length === 0) return null;
+  let best = PROJECTS[0];
+  let bestTime = Date.parse(best.createdAt) || 0;
+  for (let i = 1; i < PROJECTS.length; i++) {
+    const candidate = PROJECTS[i];
+    const t = Date.parse(candidate.createdAt) || 0;
+    if (t >= bestTime) {
+      best = candidate;
+      bestTime = t;
+    }
+  }
+  return projectToPlayable(best);
+}
 
 export default function App() {
   // Check hidden bare export stage route (?export=<projectId>)
@@ -24,7 +39,7 @@ export default function App() {
 function StudioShell() {
   const [mainTab, setMainTab] = useState<MainTab>('active');
   const [vaultTab, setVaultTab] = useState<VaultTab>('home');
-  const [activeItem, setActiveItem] = useState<PlayableItem | null>(null);
+  const [activeItem, setActiveItem] = useState<PlayableItem | null>(() => getMostRecentPlayable());
   const [qualityMode, setQualityMode] = useState<QualityMode>('live-3d');
 
   useEffect(() => {

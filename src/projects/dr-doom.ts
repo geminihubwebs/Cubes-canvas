@@ -27,19 +27,19 @@ export const drDoomProject: ProjectSpec = {
   notes: 'Bottom-only 1:1 crop preserving the full hood and face. Dark emerald green backdrop and floor sampled from the uploaded portrait.',
   socialCopy: {
     tiktokCaptions: [
-      "Watching Doctor Doom come together as the center Rubik's cube solves itself hits different. Who should we do next? #cubecanvas #drdoom #rubikscube #avengers #satisfying",
-      "Wait for the center cube to finish solving Doctor Doom—so clean. Could watch this loop all day. #cubecanvas #doctordoom #rubiksmosaic #marvel #oddlysatisfying",
-      "Dr. Doom in dark emerald, and that Rubik's cube finish is ridiculously satisfying. What do you think? #cubecanvas #drdoom #cubemosaic #avengersdoomsday #satisfyingvideo",
+      "Making a Dr. Doom Rubik's cube mosaic 💚 wait for the ending. #cubecanvas #drdoom #rubikscube #avengers #mosaic",
+      "Satisfying ASMR Dr. Doom Rubik's cube mosaic ✨ sound on for the solve. #cubecanvas #doctordoom #asmr #rubiksmosaic #satisfying",
+      "Watching Dr. Doom lock together in emerald green feels unreal 🤯 who should I make next? #cubecanvas #drdoom #avengersdoomsday #marvel #oddlysatisfying",
     ],
     youtubeTitles: [
-      "Dr. Doom Rubik's Cube Mosaic Reveal #shorts",
-      "Wait For The Center Cube To Solve Dr. Doom #rubikscube",
-      "Satisfying Dr. Doom Rubik's Cube Finish #doctordoom",
+      "Making a Dr. Doom Rubik's Cube Mosaic 💚 #shorts",
+      "Satisfying ASMR Dr. Doom Rubik's Cube Solve ✨ #rubikscube",
+      "Watch Dr. Doom Appear on Rubik's Cubes 🤯 #doctordoom",
     ],
     youtubeDescriptions: [
-      "Bringing Dr. Doom to life with Rubik's cubes—wait for the center cube to click into place at the end. Who should we make next? Comment below! #cubecanvas #drdoom #rubikscube #avengers #shorts",
-      "Watch the center cube solve itself and lock Dr. Doom's portrait together. Would you try making this? Drop a comment! #cubecanvas #doctordoom #rubiksmosaic #marvel #satisfying",
-      "That ending solve bringing Dr. Doom together in emerald green is pure satisfaction. Rate this one 1–10 in the comments! #cubecanvas #drdoom #cubemosaic #avengersdoomsday #oddlysatisfying",
+      "Making a Dr. Doom Rubik's cube mosaic in dark emerald green 💚 watch till the end when the center cube finishes it! Who should I make next? Comment below. #cubecanvas #drdoom #rubikscube #avengers #shorts",
+      "Sound on for this satisfying ASMR Dr. Doom Rubik's cube mosaic ✨ every twist clicks right into place. Drop a comment if you love ASMR builds! #cubecanvas #doctordoom #asmr #rubiksmosaic #satisfying",
+      "Dr. Doom slowly comes together before the center cube locks the whole portrait in place 🤯 rate this one 1–10 in the comments! #cubecanvas #drdoom #avengersdoomsday #marvel #oddlysatisfying",
     ],
   },
 };

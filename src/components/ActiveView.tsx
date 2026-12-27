@@ -431,7 +431,6 @@ export function ActiveView({
               <h2 className="font-display text-lg font-bold tracking-tight text-white">
                 TikTok Captions
               </h2>
-              <span className="text-xs text-slate-400">3 options · 5 hashtags</span>
             </div>
             <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
               {item.socialCopy.tiktokCaptions.map((caption, idx) => {
@@ -467,7 +466,6 @@ export function ActiveView({
               <h2 className="font-display text-lg font-bold tracking-tight text-white">
                 YouTube Titles
               </h2>
-              <span className="text-xs text-slate-400">3 options · 1 hashtag</span>
             </div>
             <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
               {item.socialCopy.youtubeTitles.map((title, idx) => {
@@ -503,7 +501,6 @@ export function ActiveView({
               <h2 className="font-display text-lg font-bold tracking-tight text-white">
                 YouTube Descriptions
               </h2>
-              <span className="text-xs text-slate-400">Paired 1–3 · 5 hashtags</span>
             </div>
             <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
               {item.socialCopy.youtubeDescriptions.map((desc, idx) => {
