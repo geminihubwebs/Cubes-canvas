@@ -66,7 +66,7 @@ export function ExportPanel({ item, sfxHitCount }: ExportPanelProps) {
         <div className="rounded-2xl border border-white/8 bg-[#07090F]/50 px-4 py-3">
           <div className="text-xs text-slate-400">Format</div>
           <div className="mt-0.5 font-mono text-sm font-semibold text-white">
-            MP4 · 9:16
+            MP4 · {item.width > item.height ? '16:9' : '9:16'}
           </div>
         </div>
         <div className="rounded-2xl border border-white/8 bg-[#07090F]/50 px-4 py-3">

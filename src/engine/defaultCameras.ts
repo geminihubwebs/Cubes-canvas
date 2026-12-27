@@ -22,6 +22,7 @@ export const DEFAULT_TEMPLATE_CAMERAS: {
   swiss: StaticCameraConfig;
   neon: StaticCameraConfig;
   prism: PrismCameraConfig;
+  atlas: StaticCameraConfig;
 } = {
   everest: {
     pos: [0, 14.5, 9.96],
@@ -44,5 +45,10 @@ export const DEFAULT_TEMPLATE_CAMERAS: {
     highPos: [0, 17.6, 7.6],
     highTarget: [0, 0.35, 0.0],
     fov: 38,
+  },
+  atlas: {
+    pos: [0, 9.2, 26.8],
+    target: [0, 8.0, -2.0],
+    fov: 42,
   },
 };

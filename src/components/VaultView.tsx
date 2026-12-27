@@ -18,8 +18,9 @@ import { TEMPLATES, templateToPlayable } from '../templates';
 import { PROJECTS } from '../projects';
 import { DEFAULT_TEMPLATE_CAMERAS } from '../engine/defaultCameras';
 import { MosaicStage, type CameraCoords, type MosaicStageHandle } from '../engine/MosaicStage';
+import { LongFormStage } from '../engine/LongFormStage';
 import { AssetInspector } from './AssetInspector';
-import type { PlayableItem, QualityMode, TemplateSpec, VaultTab } from '../types/studio';
+import type { PlayableItem, QualityMode, TemplateFormat, TemplateSpec, VaultTab } from '../types/studio';
 
 interface VaultViewProps {
   activeVaultTab: VaultTab;
@@ -88,6 +89,8 @@ function TemplatePlayableCard({
   const [freeCamera, setFreeCamera] = useState(false);
   const [copiedCoords, setCopiedCoords] = useState(false);
 
+  const isLongForm = template.format === 'long-form';
+
   const initialCam: CameraCoords =
     template.id === 'prism'
       ? {
@@ -101,7 +104,7 @@ function TemplatePlayableCard({
           pos: DEFAULT_TEMPLATE_CAMERAS[template.id].pos,
           target: DEFAULT_TEMPLATE_CAMERAS[template.id].target,
           fov: DEFAULT_TEMPLATE_CAMERAS[template.id].fov,
-          rot: [55, 0, 0],
+          rot: template.id === 'atlas' ? [3, 0, 0] : [55, 0, 0],
           zoomSlider: 0,
         };
   const [camCoords, setCamCoords] = useState<CameraCoords>(initialCam);
@@ -162,43 +165,78 @@ function TemplatePlayableCard({
     <article className="glass-card flex flex-col overflow-hidden rounded-[28px] p-4 sm:p-5">
       {/* Stage slot: invisible tap-to-play/pause/restart center target, NO auto-play, NO visible play badge */}
       <div
-        className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-white/10"
+        className={`relative w-full overflow-hidden rounded-2xl border border-white/10 ${
+          isLongForm ? 'aspect-[16/9]' : 'aspect-[9/16]'
+        }`}
         style={{
           background: `linear-gradient(180deg, ${template.backdrop.topHex} 0%, ${template.backdrop.bottomHex} 100%)`,
         }}
       >
         {isMounted ? (
-          <MosaicStage
-            ref={stageRef}
-            item={templateToPlayable(template)}
-            timeRef={timeRef}
-            isPlaying={isPlaying}
-            qualityMode={qualityMode}
-            loop={false}
-            freeCamera={effectiveFreeCamera}
-            onCameraChange={setCamCoords}
-            onEnded={() => setIsPlaying(false)}
-            onTogglePlay={handleStageTap}
-            className="h-full w-full"
-          />
+          isLongForm ? (
+            <LongFormStage
+              ref={stageRef}
+              item={templateToPlayable(template)}
+              timeRef={timeRef}
+              isPlaying={isPlaying}
+              qualityMode={qualityMode}
+              loop={false}
+              freeCamera={effectiveFreeCamera}
+              onCameraChange={setCamCoords}
+              onEnded={() => setIsPlaying(false)}
+              onTogglePlay={handleStageTap}
+              className="h-full w-full"
+            />
+          ) : (
+            <MosaicStage
+              ref={stageRef}
+              item={templateToPlayable(template)}
+              timeRef={timeRef}
+              isPlaying={isPlaying}
+              qualityMode={qualityMode}
+              loop={false}
+              freeCamera={effectiveFreeCamera}
+              onCameraChange={setCamCoords}
+              onEnded={() => setIsPlaying(false)}
+              onTogglePlay={handleStageTap}
+              className="h-full w-full"
+            />
+          )
         ) : (
           <div className="relative flex h-full w-full items-center justify-center p-5">
-            {/* Clean artwork preview framed in charcoal tray */}
-            <div className="relative aspect-square w-4/5 max-w-[230px] overflow-hidden rounded-2xl border-[6px] border-[#181C20] bg-[#101214] shadow-[0_24px_45px_rgba(0,0,0,0.48)]">
-              <img
-                src={template.mockupImage}
-                alt={`${template.name} — ${template.mockupLabel}`}
-                className="h-full w-full object-cover"
-              />
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(to right, rgba(16,18,20,0.48) 1px, transparent 1px), linear-gradient(to bottom, rgba(16,18,20,0.48) 1px, transparent 1px)',
-                  backgroundSize: '6.666% 6.666%',
-                }}
-              />
-            </div>
+            {isLongForm ? (
+              <div className="relative h-[84%] aspect-[9/16] overflow-hidden rounded-md border-b-[6px] border-[#0D1014] bg-[#0D1014] shadow-[0_24px_48px_rgba(0,0,0,0.75)]">
+                <img
+                  src={template.mockupImage}
+                  alt={`${template.name} — ${template.mockupLabel}`}
+                  className="h-full w-full object-cover"
+                />
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(16,18,20,0.45) 1px, transparent 1px), linear-gradient(to bottom, rgba(16,18,20,0.45) 1px, transparent 1px)',
+                    backgroundSize: '3.7037% 2.0833%',
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="relative aspect-square w-4/5 max-w-[230px] overflow-hidden rounded-2xl border-[6px] border-[#181C20] bg-[#101214] shadow-[0_24px_45px_rgba(0,0,0,0.48)]">
+                <img
+                  src={template.mockupImage}
+                  alt={`${template.name} — ${template.mockupLabel}`}
+                  className="h-full w-full object-cover"
+                />
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(16,18,20,0.48) 1px, transparent 1px), linear-gradient(to bottom, rgba(16,18,20,0.48) 1px, transparent 1px)',
+                    backgroundSize: '6.666% 6.666%',
+                  }}
+                />
+              </div>
+            )}
 
             {/* Completely invisible play/pause/restart button centered over the video stage */}
             <button
@@ -217,7 +255,7 @@ function TemplatePlayableCard({
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display text-xl font-bold text-white">{template.name}</h3>
             <span className="font-mono text-xs tabular-nums text-[#FACC15]">
-              {template.duration.toFixed(1)}s · {template.fps} fps
+              {template.duration.toFixed(1)}s · {template.fps} fps · {isLongForm ? '16:9' : '9:16'}
             </span>
           </div>
           <p className="text-xs text-[#38BDF8]">{template.endingStyle}</p>
@@ -427,12 +465,18 @@ export function VaultView({
 }: VaultViewProps) {
   // No template auto-plays or mounts running initially; user taps center of any card to play
   const [activeMountedId, setActiveMountedId] = useState<string | null>(null);
+  const [templateSubTab, setTemplateSubTab] = useState<TemplateFormat>('shorts');
   const [sharedTrapdoor, setSharedTrapdoor] = useState(0.35);
   const [openAssetDetails, setOpenAssetDetails] = useState<Record<string, boolean>>({
     mosaic: false,
     tray: false,
     studio: false,
   });
+
+  const filteredTemplates = TEMPLATES.filter((t) => t.format === templateSubTab);
+  const shortsCount = TEMPLATES.filter((t) => t.format === 'shorts').length;
+  const longFormCount = TEMPLATES.filter((t) => t.format === 'long-form').length;
+  const referenceTemplates = TEMPLATES.filter((t) => Boolean(t.referenceVideo));
 
   const toggleAssetDetail = (key: 'mosaic' | 'tray' | 'studio') => {
     setOpenAssetDetails((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -495,7 +539,7 @@ export function VaultView({
                 </div>
                 <h2 className="mt-3 font-display text-2xl font-bold text-white">Templates</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                  Playable 60 FPS studio templates — Everest, Prism, Swiss, and Neon — each with its own artwork mockup and permanent loop ending.
+                  Playable 60 FPS Shorts and Long-Form 16:9 templates — Everest, Prism, Swiss, Neon, and Atlas — each with its own artwork mockup and camera choreography.
                 </p>
               </div>
               <button
@@ -561,17 +605,61 @@ export function VaultView({
 
       {/* TEMPLATES TAB */}
       {activeVaultTab === 'templates' && (
-        <div className="grid gap-5 sm:grid-cols-2">
-          {TEMPLATES.map((tpl) => (
-            <TemplatePlayableCard
-              key={tpl.id}
-              template={tpl}
-              isMounted={activeMountedId === tpl.id}
-              qualityMode={qualityMode}
-              onActivate={() => setActiveMountedId(tpl.id)}
-              onOpenInActive={() => onOpenInActive(templateToPlayable(tpl))}
-            />
-          ))}
+        <div className="space-y-4">
+          {/* Shorts / Long-Form segmented sub-tabs */}
+          <div className="inline-flex w-full sm:w-auto items-center gap-1 rounded-full border border-white/12 bg-[#0B0F19]/90 p-1">
+            {(
+              [
+                { id: 'shorts', label: 'Shorts', count: shortsCount },
+                { id: 'long-form', label: 'Long-Form', count: longFormCount },
+              ] as const
+            ).map((sub) => {
+              const active = templateSubTab === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => {
+                    setTemplateSubTab(sub.id);
+                    setActiveMountedId(null);
+                  }}
+                  className={`flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-[#FACC15] text-[#07090F] shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <span>{sub.label}</span>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      active ? 'text-[#07090F]/75' : 'text-slate-500'
+                    }`}
+                  >
+                    {sub.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            className={
+              templateSubTab === 'long-form'
+                ? 'grid gap-5 grid-cols-1'
+                : 'grid gap-5 sm:grid-cols-2'
+            }
+          >
+            {filteredTemplates.map((tpl) => (
+              <TemplatePlayableCard
+                key={tpl.id}
+                template={tpl}
+                isMounted={activeMountedId === tpl.id}
+                qualityMode={qualityMode}
+                onActivate={() => setActiveMountedId(tpl.id)}
+                onOpenInActive={() => onOpenInActive(templateToPlayable(tpl))}
+              />
+            ))}
+          </div>
         </div>
       )}
 
@@ -708,11 +796,11 @@ export function VaultView({
                 <Video className="h-4 w-4 text-[#FACC15]" />
                 <h2 className="font-display text-xl font-bold text-white">Reference Videos</h2>
               </div>
-              <span className="font-mono text-xs text-slate-400">4 local MP4s</span>
+              <span className="font-mono text-xs text-slate-400">{referenceTemplates.length} local MP4s</span>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              {TEMPLATES.map((tpl) => (
+              {referenceTemplates.map((tpl) => (
                 <article key={tpl.id} className="glass-card overflow-hidden rounded-[24px] p-4 space-y-3">
                   <div className="overflow-hidden rounded-2xl border border-white/10 bg-black aspect-[9/16] max-h-[420px] mx-auto w-full">
                     <video

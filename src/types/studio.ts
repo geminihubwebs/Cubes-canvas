@@ -1,4 +1,6 @@
-export type TemplateId = 'everest' | 'prism' | 'swiss' | 'neon';
+export type TemplateId = 'everest' | 'prism' | 'swiss' | 'neon' | 'atlas';
+
+export type TemplateFormat = 'shorts' | 'long-form';
 
 export type MainTab = 'active' | 'projects' | 'vault';
 
@@ -50,6 +52,7 @@ export interface TemplatePhase {
 
 export interface TemplateSpec {
   id: TemplateId;
+  format: TemplateFormat;
   name: string;
   exportId: string;
   tagline: string;
@@ -57,8 +60,8 @@ export interface TemplateSpec {
   duration: number;
   loopTailSec: number;
   fps: 60;
-  width: 1080;
-  height: 1920;
+  width: number;
+  height: number;
   endingStyle:
     | 'Reverse Vortex'
     | 'Rim-Safe Wave Flip-Out'
@@ -66,7 +69,8 @@ export interface TemplateSpec {
     | 'Uniform Scale-Down'
     | 'Scale-Down Block'
     | 'Trapdoor Drop & Close'
-    | 'Instant Pop-Out';
+    | 'Instant Pop-Out'
+    | 'Grand Zoom-Out & Hold';
   cameraBehavior: string;
   mockupImage: string;
   mockupLabel: string;
@@ -75,9 +79,9 @@ export interface TemplateSpec {
   backdrop: StudioBackdrop;
   defaultSeed: number;
   solveMoveCount: number;
+  accentHex: string;
   phases: TemplatePhase[];
   usedSfxFiles: SfxFileId[];
-  accentHex: string;
 }
 
 export interface SocialCopy {
@@ -93,6 +97,7 @@ export interface ProjectSpec {
   id: string;
   title: string;
   templateId: TemplateId;
+  format?: TemplateFormat;
   createdAt: string;
   imageUrl: string;
   imageLabel: string;
@@ -108,6 +113,7 @@ export interface ProjectSpec {
 
 export interface PlayableItem {
   kind: 'template' | 'project';
+  format: TemplateFormat;
   id: string;
   title: string;
   subtitle: string;

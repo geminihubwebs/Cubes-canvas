@@ -14,24 +14,22 @@ function getArg(name, fallback = '') {
   return fallback;
 }
 
-const RESOLUTION_MAP = {
+const PORTRAIT_PRESETS = {
   '1080p': { width: 1080, height: 1920, label: '1080p' },
   '720p': { width: 720, height: 1280, label: '720p' },
   '360p': { width: 360, height: 640, label: '360p' },
+};
+
+const LANDSCAPE_PRESETS = {
+  '1080p': { width: 1920, height: 1080, label: '1080p' },
+  '720p': { width: 1280, height: 720, label: '720p' },
+  '360p': { width: 640, height: 360, label: '360p' },
 };
 
 const projectId = getArg('project');
 const fps = Math.max(15, Math.min(60, Number(getArg('fps', '60')) || 60));
 const resolutionArg = getArg('resolution').toLowerCase();
 const legacyScale = getArg('scale');
-const preset = RESOLUTION_MAP[resolutionArg];
-const stageWidth = preset
-  ? preset.width
-  : Math.round(1080 * Math.max(0.25, Math.min(1, Number(legacyScale || '1') || 1)) / 2) * 2;
-const stageHeight = preset
-  ? preset.height
-  : Math.round(1920 * Math.max(0.25, Math.min(1, Number(legacyScale || '1') || 1)) / 2) * 2;
-const resLabel = preset ? preset.label : `${stageWidth}x${stageHeight}`;
 
 if (!projectId) {
   console.error('Error: --project="<project_id>" is required.');
@@ -165,6 +163,28 @@ async function run() {
         fps: b.fps,
       };
     });
+
+    const isLandscape = meta.width > meta.height;
+    const presetMap = isLandscape ? LANDSCAPE_PRESETS : PORTRAIT_PRESETS;
+    const preset = presetMap[resolutionArg];
+    const scaleFactor = Math.max(0.25, Math.min(1, Number(legacyScale || '1') || 1));
+    const stageWidth = preset
+      ? preset.width
+      : Math.round((meta.width * scaleFactor) / 2) * 2;
+    const stageHeight = preset
+      ? preset.height
+      : Math.round((meta.height * scaleFactor) / 2) * 2;
+    const resLabel = preset ? preset.label : `${stageWidth}x${stageHeight}`;
+
+    if (meta.width !== 1080 || meta.height !== 1920) {
+      await page.setViewportSize({ width: meta.width, height: meta.height });
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          )
+      );
+    }
 
     const totalFrames = Math.ceil(meta.duration * fps);
     console.log(`[export] Rendering "${projectId}": ${totalFrames} frames @ ${fps} FPS (${stageWidth}x${stageHeight})`);

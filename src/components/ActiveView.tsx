@@ -18,8 +18,10 @@ import {
 } from 'lucide-react';
 import type { PlayableItem, QualityMode } from '../types/studio';
 import { MosaicStage, type MosaicStageHandle } from '../engine/MosaicStage';
+import { LongFormStage } from '../engine/LongFormStage';
 import { SFX_ASSETS, studioAudio } from '../engine/sfxLibrary';
 import type { CompiledChoreography } from '../engine/choreographies';
+import type { CompiledAtlasChoreography } from '../engine/longFormChoreography';
 import { ExportPanel } from './ExportPanel';
 
 interface ActiveViewProps {
@@ -50,7 +52,7 @@ export function ActiveView({
   const [muted, setMuted] = useState(false);
   const [horizontalView, setHorizontalView] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [choreo, setChoreo] = useState<CompiledChoreography | null>(null);
+  const [choreo, setChoreo] = useState<CompiledChoreography | CompiledAtlasChoreography | null>(null);
   const [playingSfxId, setPlayingSfxId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -200,35 +202,56 @@ export function ActiveView({
     (p) => displayTime >= p.start && displayTime < p.end
   ) || item.phases[item.phases.length - 1];
 
+  const isLongForm = item.format === 'long-form';
+
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5 px-4 pb-32 pt-4">
-      {/* Zero-clutter 9:16 Video Preview Stage */}
+      {/* Zero-clutter Video Preview Stage */}
       <div
         ref={fullscreenShellRef}
         className={`relative mx-auto overflow-hidden rounded-[28px] border border-white/12 bg-black shadow-[0_24px_60px_rgba(0,0,0,0.65)] transition-all duration-300 ${
           isFullscreen
             ? 'flex h-screen w-screen items-center justify-center rounded-none border-none'
-            : horizontalView
+            : isLongForm || horizontalView
               ? 'aspect-[16/9] w-full max-w-[680px]'
               : 'aspect-[9/16] w-full max-w-[360px]'
         }`}
       >
-        <MosaicStage
-          ref={stageRef}
-          item={item}
-          timeRef={timeRef}
-          isPlaying={isPlaying}
-          qualityMode={qualityMode}
-          loop={false}
-          onEnded={() => setIsPlaying(false)}
-          onReady={(c) => setChoreo(c)}
-          onTogglePlay={handleTogglePlay}
-          className={
-            isFullscreen
-              ? 'w-[min(100vw,calc(100vh*9/16))] h-[min(100vh,calc(100vw*16/9))] shrink-0'
-              : 'h-full w-full'
-          }
-        />
+        {isLongForm ? (
+          <LongFormStage
+            ref={stageRef}
+            item={item}
+            timeRef={timeRef}
+            isPlaying={isPlaying}
+            qualityMode={qualityMode}
+            loop={false}
+            onEnded={() => setIsPlaying(false)}
+            onReady={(c) => setChoreo(c)}
+            onTogglePlay={handleTogglePlay}
+            className={
+              isFullscreen
+                ? 'w-[min(100vw,calc(100vh*16/9))] h-[min(100vh,calc(100vw*9/16))] shrink-0'
+                : 'h-full w-full'
+            }
+          />
+        ) : (
+          <MosaicStage
+            ref={stageRef}
+            item={item}
+            timeRef={timeRef}
+            isPlaying={isPlaying}
+            qualityMode={qualityMode}
+            loop={false}
+            onEnded={() => setIsPlaying(false)}
+            onReady={(c) => setChoreo(c)}
+            onTogglePlay={handleTogglePlay}
+            className={
+              isFullscreen
+                ? 'w-[min(100vw,calc(100vh*9/16))] h-[min(100vh,calc(100vw*16/9))] shrink-0'
+                : 'h-full w-full'
+            }
+          />
+        )}
       </div>
 
       {/* Playback Controls Card matching Greduz Studio screenshots */}
@@ -319,14 +342,21 @@ export function ActiveView({
 
         {/* Portrait / Horizontal view toggle + circular fullscreen button */}
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setHorizontalView((v) => !v)}
-            className="flex flex-1 items-center justify-center gap-2 rounded-full border border-white/14 bg-white/[0.04] px-5 py-3 text-sm font-medium text-white transition-colors hover:border-[#38BDF8]/50 hover:bg-white/[0.08] cursor-pointer"
-          >
-            <Smartphone className={`h-4 w-4 text-[#38BDF8] transition-transform ${horizontalView ? 'rotate-90' : ''}`} />
-            <span>{horizontalView ? 'Portrait View' : 'Horizontal View'}</span>
-          </button>
+          {!isLongForm ? (
+            <button
+              type="button"
+              onClick={() => setHorizontalView((v) => !v)}
+              className="flex flex-1 items-center justify-center gap-2 rounded-full border border-white/14 bg-white/[0.04] px-5 py-3 text-sm font-medium text-white transition-colors hover:border-[#38BDF8]/50 hover:bg-white/[0.08] cursor-pointer"
+            >
+              <Smartphone className={`h-4 w-4 text-[#38BDF8] transition-transform ${horizontalView ? 'rotate-90' : ''}`} />
+              <span>{horizontalView ? 'Portrait View' : 'Horizontal View'}</span>
+            </button>
+          ) : (
+            <div className="flex flex-1 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-5 py-3 text-xs font-medium text-slate-300">
+              <Film className="h-4 w-4 text-[#FACC15]" />
+              <span>Long-Form Widescreen · 16:9</span>
+            </div>
+          )}
           <button
             type="button"
             onClick={handleFullscreen}
@@ -351,7 +381,7 @@ export function ActiveView({
           </div>
           <div className="text-right text-xs text-slate-400">
             <div className="font-mono font-semibold text-[#FACC15]">{item.duration.toFixed(1)}s</div>
-            <div>{item.fps} fps · 9:16</div>
+            <div>{item.fps} fps · {isLongForm ? '16:9' : '9:16'}</div>
           </div>
         </div>
 

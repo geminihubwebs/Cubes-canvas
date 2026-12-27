@@ -17,6 +17,7 @@ export function projectToPlayable(project: ProjectSpec): PlayableItem {
   const tpl = getTemplateById(project.templateId);
   return {
     kind: 'project',
+    format: project.format ?? tpl.format,
     id: project.id,
     title: project.title,
     subtitle: `${tpl.name} · ${project.imageLabel}`,
@@ -42,13 +43,14 @@ export function projectToPlayable(project: ProjectSpec): PlayableItem {
 export function resolvePlayableById(id: string): PlayableItem | null {
   const project = getProjectById(id);
   if (project) return projectToPlayable(project);
-  // Allow exporting/previewing permanent templates via template-everest / template-prism / etc.
+  // Allow exporting/previewing permanent templates via template-everest / template-prism / template-atlas / etc.
   if (id.startsWith('template-')) {
-    const rawId = id.replace('template-', '') as 'everest' | 'prism' | 'swiss' | 'neon';
+    const rawId = id.replace('template-', '') as 'everest' | 'prism' | 'swiss' | 'neon' | 'atlas';
     const tpl = getTemplateById(rawId);
     if (tpl && tpl.exportId === id) {
       return {
         kind: 'template',
+        format: tpl.format,
         id: tpl.exportId,
         title: tpl.name,
         subtitle: tpl.tagline,

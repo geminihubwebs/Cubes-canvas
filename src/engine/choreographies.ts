@@ -81,11 +81,11 @@ function emptyCubes(): CubePose[] {
  * 4) Immediate natural gravity rebound (zero wait on impact):
  *    half of the top cubie high (CUBIE_SIZE * 0.5), 4 frames up + 3 frames down back to REST_CUBE_Y
  */
-const BOUNCE_UP_DUR = 4 / 60;
-const BOUNCE_DOWN_DUR = 3 / 60;
+const BOUNCE_UP_DUR = 6 / 60;
+const BOUNCE_DOWN_DUR = 4 / 60;
 const BOUNCE_TOTAL_DUR = BOUNCE_UP_DUR + BOUNCE_DOWN_DUR;
-const SLAM_DUR = 0.14;
-const BOUNCE_HEIGHT = CUBIE_SIZE * 0.5;
+const SLAM_DUR = 0.21; // 67% speed of prior 0.14s slam-down (0.14 / 0.67 ≈ 0.21s)
+const BOUNCE_HEIGHT = CUBIE_SIZE; // Exact height of one cubie of the 3x3 cube
 /** Per-move solve duration (0.7x speed of prior ~0.2248s/move) so total solve time scales dynamically with move count */
 const PER_MOVE_DUR = 0.32;
 
@@ -257,8 +257,8 @@ function buildSpawnerChoreography(
   sfxCues.push({
     time: Math.max(0, solveEnd - ONSET_CUBE_LAND),
     file: 'cube-land',
-    volume: 0.42,
-    rate: 1.24,
+    volume: 0.5,
+    rate: 1.12, // Fuller settle thock matching the taller 1-cubie bounce
     label: 'Rigid bounce settle',
   });
 
@@ -728,8 +728,8 @@ function buildNeonChoreography(seed: number, moveCount: number): CompiledChoreog
   sfxCues.push({
     time: Math.max(0, solveEnd - ONSET_CUBE_LAND),
     file: 'cube-land',
-    volume: 0.42,
-    rate: 1.24,
+    volume: 0.5,
+    rate: 1.12, // Fuller settle thock matching the taller 1-cubie bounce
     label: 'Rigid bounce settle',
   });
 
@@ -890,6 +890,7 @@ export function compileChoreography(templateId: TemplateId, seed: number): Compi
     case 'prism':
       return buildPrismChoreography(seed);
     case 'neon':
+    case 'atlas':
       return buildNeonChoreography(seed, neonMoveCount);
   }
 }

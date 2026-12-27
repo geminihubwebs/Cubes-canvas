@@ -20,7 +20,7 @@ export const drDoomProject: ProjectSpec = {
     reflectiveFloor: false,
   },
   seed: 58314, // Custom randomized seed -> 10-move center solve + varied spiral start/direction
-  duration: 7.92,
+  duration: 8.04,
   fps: 60,
   width: 1080,
   height: 1920,

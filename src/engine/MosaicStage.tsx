@@ -15,11 +15,12 @@ import {
 } from './rubiksGeometry';
 import { applySolvePose, resetCubiesSolved } from './cubeMath';
 import { compileChoreography, type CompiledChoreography } from './choreographies';
+import type { CompiledAtlasChoreography } from './longFormChoreography';
 
 export interface MosaicStageHandle {
   setTime: (seconds: number) => void;
   getCanvas: () => HTMLCanvasElement | null;
-  getChoreography: () => CompiledChoreography | null;
+  getChoreography: () => CompiledChoreography | CompiledAtlasChoreography | null;
   isReady: () => boolean;
   panCamera: (axis: 'x' | 'y' | 'z', delta: number) => void;
   rotateCamera: (axis: 'x' | 'y' | 'z', deltaDeg: number) => void;

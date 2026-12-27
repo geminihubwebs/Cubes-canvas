@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { MosaicStage, type MosaicStageHandle } from '../engine/MosaicStage';
+import { LongFormStage } from '../engine/LongFormStage';
 import { resolvePlayableById } from '../projects';
 import { renderCuesToWavBase64 } from '../engine/sfxLibrary';
 import type { CompiledChoreography } from '../engine/choreographies';
+import type { CompiledAtlasChoreography } from '../engine/longFormChoreography';
 
 interface ExportStageProps {
   projectId: string;
@@ -16,12 +18,12 @@ export function ExportStage({ projectId }: ExportStageProps) {
   const item = resolvePlayableById(projectId);
   const stageRef = useRef<MosaicStageHandle>(null);
   const timeRef = useRef(0);
-  const [choreo, setChoreo] = useState<CompiledChoreography | null>(null);
+  const [choreo, setChoreo] = useState<CompiledChoreography | CompiledAtlasChoreography | null>(null);
 
   useEffect(() => {
     if (!item) {
       (window as Window & { __STUDIO_EXPORT_ERROR__?: string }).__STUDIO_EXPORT_ERROR__ =
-        `Export target not found: "${projectId}". Use template-everest, template-prism, template-swiss, template-neon, or an exact project ID from src/projects/.`;
+        `Export target not found: "${projectId}". Use template-everest, template-prism, template-swiss, template-neon, template-atlas, or an exact project ID from src/projects/.`;
       return () => {
         delete (window as Window & { __STUDIO_EXPORT_ERROR__?: string }).__STUDIO_EXPORT_ERROR__;
       };
@@ -70,19 +72,35 @@ export function ExportStage({ projectId }: ExportStageProps) {
         background: '#000',
       }}
     >
-      <MosaicStage
-        ref={stageRef}
-        item={item}
-        timeRef={timeRef}
-        isPlaying={false}
-        qualityMode="live-3d"
-        forceFullQuality
-        onReady={(c) => {
-          setChoreo(c);
-          stageRef.current?.setTime(0);
-        }}
-        className="w-full h-full"
-      />
+      {item.format === 'long-form' ? (
+        <LongFormStage
+          ref={stageRef}
+          item={item}
+          timeRef={timeRef}
+          isPlaying={false}
+          qualityMode="live-3d"
+          forceFullQuality
+          onReady={(c) => {
+            setChoreo(c);
+            stageRef.current?.setTime(0);
+          }}
+          className="w-full h-full"
+        />
+      ) : (
+        <MosaicStage
+          ref={stageRef}
+          item={item}
+          timeRef={timeRef}
+          isPlaying={false}
+          qualityMode="live-3d"
+          forceFullQuality
+          onReady={(c) => {
+            setChoreo(c);
+            stageRef.current?.setTime(0);
+          }}
+          className="w-full h-full"
+        />
+      )}
     </div>
   );
 }
