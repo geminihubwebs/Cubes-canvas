@@ -1,13 +1,13 @@
 import type { PlayableItem, ProjectSpec } from '../types/studio';
 import { getTemplateById } from '../templates';
+import { drDoomProject } from './dr-doom';
 
 /**
  * Standalone project registry.
- * Starts completely empty on first boot (0 demo projects) as requested.
  * To add a future project, create `src/projects/<project-slug>.ts` and import it here.
  * See `PROJECT_WORKFLOW.md` for the full checklist.
  */
-export const PROJECTS: ProjectSpec[] = [];
+export const PROJECTS: ProjectSpec[] = [drDoomProject];
 
 export function getProjectById(id: string): ProjectSpec | undefined {
   return PROJECTS.find((p) => p.id === id);
