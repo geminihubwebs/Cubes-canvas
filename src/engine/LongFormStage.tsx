@@ -1,15 +1,16 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { PlayableItem, QualityMode } from '../types/studio';
 import type { CameraCoords, MosaicStageHandle } from './MosaicStage';
 import { applySolvePose, resetCubiesSolved } from './cubeMath';
 import { CUBIE_SPACING, loadImageElement } from './rubiksGeometry';
 import {
+  buildAtlasEaselBoard,
   buildAtlasMosaicRig,
-  buildEaselStand,
-  buildVoidGlossyFloor,
+  buildAtlasPbrEnvironment,
+  buildAtlasStudioEnvironment,
+  buildLaptopRiserStand,
   drawPortraitCanvas,
 } from './longFormEngine';
 import {
@@ -53,8 +54,9 @@ function computeCoords(camera: THREE.PerspectiveCamera, controls: OrbitControls)
 
 /**
  * Dedicated 16:9 Three.js stage for Long-Form easel templates (Atlas).
- * - Pitch-black void studio (no walls!) + subtle glossy black floor reflection
- * - Articulated matte-black laptop-stand style easel with bottom ledge (tilts 0° -> 16°)
+ * - Pure PBR / IBL transparent studio softbox lighting (zero point/directional/sun lights!)
+ * - Enclosed wide 4-wall curved-cove studio cyclorama with subtle glossy satin floor (zero void!)
+ * - Tall brushed-aluminum dual-arm laptop riser stand elevating the matte-black easel far off the floor
  * - 144 (9×16) full 3×3 Rubik's cubes with randomized side colors + dynamic swappable hero solve rig
  */
 export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(function LongFormStage(
@@ -211,9 +213,8 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
-    renderer.shadowMap.enabled = !isSoftwareGl || forceFullQuality;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMappingExposure = 0.94;
+    renderer.shadowMap.enabled = false;
 
     const initialW = container.clientWidth || item.width || 640;
     const initialH = container.clientHeight || item.height || 360;
@@ -227,58 +228,41 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#030406'); // Pitch-black void, zero walls!
+    scene.background = new THREE.Color(item.backdrop.topHex);
 
-    const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.2, 160);
+    const camera = new THREE.PerspectiveCamera(42, initialW / initialH, 0.2, 220);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = false;
     controls.enabled = freeCameraRef.current && !forceFullQuality;
     controls.minDistance = 3.0;
-    controls.maxDistance = 65.0;
+    controls.maxDistance = 58.0;
     controlsRef.current = controls;
 
     controls.addEventListener('change', () => {
       if (freeCameraRef.current) emitCamera();
     });
 
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    // Pure transparent PBR / IBL studio lighting (NO point, directional, spot, or hemisphere lights!)
+    const envTex = buildAtlasPbrEnvironment(renderer);
     scene.environment = envTex;
-    scene.environmentIntensity = 0.52;
-    pmremGenerator.dispose();
+    scene.environmentIntensity = 0.78;
 
-    // Dramatic studio void lighting sculpting the matte-black easel & glossy Rubik's stickers
-    const hemi = new THREE.HemisphereLight('#E2E8F0', '#1E293B', 0.48);
-    scene.add(hemi);
+    // Enclosed wide 4-wall curved-cove studio cyclorama (left, right, front, back — zero void!)
+    const studioEnv = buildAtlasStudioEnvironment(
+      item.backdrop,
+      forceFullQuality ? 768 : isSoftwareGl ? 256 : 512
+    );
+    scene.add(studioEnv.group);
 
-    const keyLight = new THREE.DirectionalLight('#FFFBF2', 1.45);
-    keyLight.position.set(11, 20, 14);
-    keyLight.castShadow = !isSoftwareGl || forceFullQuality;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.left = -14;
-    keyLight.shadow.camera.right = 14;
-    keyLight.shadow.camera.top = 22;
-    keyLight.shadow.camera.bottom = -4;
-    keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 55;
-    keyLight.shadow.bias = -0.0005;
-    scene.add(keyLight);
+    // Tall articulated brushed-aluminum laptop riser stand elevating the easel far off the floor
+    const stand = buildLaptopRiserStand();
+    scene.add(stand.root);
 
-    const rimLight = new THREE.DirectionalLight('#93C5FD', 0.62);
-    rimLight.position.set(-12, 16, -12);
-    scene.add(rimLight);
-
-    const fillLight = new THREE.DirectionalLight('#FFFFFF', 0.34);
-    fillLight.position.set(6, 8, 18);
-    scene.add(fillLight);
-
-    const floorRig = buildVoidGlossyFloor(forceFullQuality ? 768 : isSoftwareGl ? 256 : 512);
-    scene.add(floorRig.group);
-
-    const easel = buildEaselStand(!isSoftwareGl || forceFullQuality);
-    scene.add(easel.root);
+    // Modular matte charcoal-black 9×16 easel board seated securely inside the stand hooks
+    const easel = buildAtlasEaselBoard();
+    stand.boardMount.add(easel.group);
 
     let mosaicRig: ReturnType<typeof buildAtlasMosaicRig> | null = null;
 
@@ -297,7 +281,7 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
         controls.target.set(state.cameraTarget[0], state.cameraTarget[1], state.cameraTarget[2]);
       }
 
-      easel.setTilt(state.easelTiltRad);
+      stand.setTilt(state.easelTiltRad);
 
       if (mosaicRig) {
         const heroIdx = state.activeHero ? state.activeHero.cubeIndex : -1;
@@ -348,7 +332,7 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
         if (disposed) return;
         const portraitCanvas = drawPortraitCanvas(img, 810, 1440);
         mosaicRig = buildAtlasMosaicRig(portraitCanvas, renderer.capabilities.getMaxAnisotropy(), item.seed);
-        easel.boardPivot.add(mosaicRig.group);
+        easel.group.add(mosaicRig.group);
         renderFrame(timeRef.current);
         readyRef.current = true;
         setReady(true);
@@ -405,25 +389,26 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
       controls.dispose();
       mosaicRig?.dispose();
       easel.dispose();
-      floorRig.dispose();
+      stand.dispose();
+      studioEnv.dispose();
       envTex.dispose();
       renderer.dispose();
       rendererRef.current = null;
       readyRef.current = false;
       choreoRef.current = null;
     };
-  }, [item.id, item.imageUrl, item.seed, qualityMode, forceFullQuality]);
+  }, [item.id, item.imageUrl, item.seed, item.backdrop.topHex, item.backdrop.bottomHex, qualityMode, forceFullQuality]);
 
   return (
     <div
-      className={`relative select-none bg-[#030406] ${className}`}
+      className={`relative select-none bg-[#7A1414] ${className}`}
       onClick={() => {
         if (!freeCamera && onTogglePlay) onTogglePlay();
       }}
     >
       <div ref={containerRef} className="h-full w-full" />
       {!ready && !loadError && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#030406]/80 text-xs font-medium text-slate-400">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#07090F]/65 text-xs font-medium text-slate-200">
           Loading 9×16 easel…
         </div>
       )}

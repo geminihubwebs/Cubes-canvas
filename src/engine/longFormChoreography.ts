@@ -26,6 +26,8 @@ export const LF_LEDGE_DEPTH = CUBE_SIZE + 0.16;
 export const LF_BACKPLATE_THICKNESS = 0.24;
 export const LF_REST_TILT_DEG = 16; // Easel leans back cleanly like a laptop stand
 export const LF_REST_TILT_RAD = (LF_REST_TILT_DEG * Math.PI) / 180;
+export const LF_STAND_BASE_H = 0.22; // Machined base plate thickness sitting flush on y = 0
+export const LF_STAND_MOUNT_Y = 4.6; // Tall air gap elevating the easel bottom hinge off the floor
 
 export const ATLAS_DEFAULT_SEED = 52019;
 
@@ -88,7 +90,7 @@ export function getAtlasSlotLocalPos(gridRow: number, col: number): [number, num
   return [x, y, z];
 }
 
-/** Transforms a local easel point into world space for a given backward tilt around the bottom hinge line (0,0,0) */
+/** Transforms a local easel point into world space for a given backward tilt around the elevated stand hinge (0, LF_STAND_MOUNT_Y, 0) */
 export function easelLocalToWorld(
   local: [number, number, number],
   tiltRad: number
@@ -97,7 +99,7 @@ export function easelLocalToWorld(
   const cosT = Math.cos(tiltRad);
   const sinT = Math.sin(tiltRad);
   const wx = local[0];
-  const wy = local[1] * cosT + local[2] * sinT;
+  const wy = LF_STAND_MOUNT_Y + local[1] * cosT + local[2] * sinT;
   const wz = -local[1] * sinT + local[2] * cosT;
   return [wx, wy, wz];
 }
@@ -310,9 +312,9 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
   const revealEnd = beatEnd + 4.5;
   const duration = Number((revealEnd + 4.2).toFixed(2)); // ~4.2s clean final hero hold (no exit vanish!)
 
-  // Settle camera target at the full portrait's midpoint in world space
-  const fullMidWorld = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2, CUBE_SIZE * 0.45], LF_REST_TILT_RAD);
-  const fullHeroPos: [number, number, number] = [0, fullMidWorld[1] + 1.2, 26.8];
+  // Settle camera target at the full elevated portrait + stand midpoint in world space
+  const fullMidWorld = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2 - 1.0, CUBE_SIZE * 0.45], LF_REST_TILT_RAD);
+  const fullHeroPos: [number, number, number] = [0, fullMidWorld[1] + 1.0, 31.5];
   const topHoldCam = getRowTarget(LF_ROWS - 1, 0, 0.35);
   camKeys.push({ t: beatEnd, pos: topHoldCam.pos, target: topHoldCam.target, fov: 38 });
 
@@ -395,13 +397,13 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
     let cameraFov = 42;
 
     if (t < introEnd) {
-      // Sweeping arc from behind & afar (+Y, -Z) around the right side (+X) straight down to the bottom ledge
+      // Sweeping arc from behind & afar (+Y, -Z) around the right side (+X) straight down to the elevated bottom ledge
       const p = easeInOutCubic(clamp01(t / introEnd));
       const angle = lerp(Math.PI * 0.92, 0.0, p); // Behind (almost 180°) -> straight front (0°)
-      const dist = lerp(28.5, 9.5, Math.pow(p, 1.05));
+      const dist = lerp(31.0, 9.5, Math.pow(p, 1.05));
       const arcPos: [number, number, number] = [
         Math.sin(angle) * dist * 0.92,
-        lerp(11.6, row0Cam.pos[1], Math.pow(p, 1.25)),
+        lerp(13.2, row0Cam.pos[1], Math.pow(p, 1.25)),
         Math.cos(angle) * dist,
       ];
       cameraPos = [
@@ -409,7 +411,7 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
         arcPos[1],
         lerp(arcPos[2], row0Cam.pos[2], easeInCubic(p) * 0.45),
       ];
-      const midTarget: [number, number, number] = [0, 8.2, 0];
+      const midTarget: [number, number, number] = [0, LF_STAND_MOUNT_Y + 6.4, 0];
       cameraTarget = [
         lerp(midTarget[0], row0Cam.target[0], easeInOutCubic(p)),
         lerp(midTarget[1], row0Cam.target[1], easeInOutCubic(p)),

@@ -471,6 +471,9 @@ export function VaultView({
     mosaic: false,
     tray: false,
     studio: false,
+    atlasStand: false,
+    atlasEasel: false,
+    atlasStudio: false,
   });
 
   const filteredTemplates = TEMPLATES.filter((t) => t.format === templateSubTab);
@@ -478,7 +481,9 @@ export function VaultView({
   const longFormCount = TEMPLATES.filter((t) => t.format === 'long-form').length;
   const referenceTemplates = TEMPLATES.filter((t) => Boolean(t.referenceVideo));
 
-  const toggleAssetDetail = (key: 'mosaic' | 'tray' | 'studio') => {
+  const toggleAssetDetail = (
+    key: 'mosaic' | 'tray' | 'studio' | 'atlasStand' | 'atlasEasel' | 'atlasStudio'
+  ) => {
     setOpenAssetDetails((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
@@ -558,11 +563,11 @@ export function VaultView({
                   <Box className="h-4 w-4 text-[#38BDF8]" />
                   <span>3D Assets</span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums text-white">3 shared rigs</span>
+                  <span className="font-mono tabular-nums text-white">6 rigs</span>
                 </div>
                 <h2 className="mt-3 font-display text-2xl font-bold text-white">3D Assets</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                  Interactive orbit previews and technical specs for the 5×5 Rubik&apos;s Cube Mosaic, charcoal trapdoor tray, and studio cyclorama.
+                  Interactive orbit previews for Shorts rigs plus Atlas&apos;s tall laptop riser stand, 9×16 easel board, and curved 4-wall studio room.
                 </p>
               </div>
               <button
@@ -745,6 +750,63 @@ export function VaultView({
             >
               <p className="text-xs leading-relaxed text-slate-400">
                 Seamless gradient studio sweep illuminated by a calibrated overhead key, cool rim fill, and RoomEnvironment reflections. Toggle presets above to compare the matte sweeps (Everest, Swiss, Neon) against Prism&apos;s silver-grey glossy reflective floor.
+              </p>
+            </CollapsibleDetails>
+          </article>
+
+          <article className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-display text-xl font-bold text-white">
+                Atlas Tall Laptop Riser Stand
+              </h2>
+              <span className="font-mono text-xs text-[#FACC15]">Brushed aluminum · Pure PBR</span>
+            </div>
+            <AssetInspector assetKind="atlas-stand" />
+            <CollapsibleDetails
+              open={openAssetDetails.atlasStand}
+              onToggle={() => toggleAssetDetail('atlasStand')}
+              label="Details"
+            >
+              <p className="text-xs leading-relaxed text-slate-400">
+                Articulated tall dual-arm brushed-aluminum riser stand with open-frame beveled base plate, rubber corner feet, twin lift struts with chrome hinge knuckles, front auxiliary folding brace, dual-fan ventilated cradle deck, and curved rubber-tipped retention hooks lifting the easel clear above the studio floor.
+              </p>
+            </CollapsibleDetails>
+          </article>
+
+          <article className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-display text-xl font-bold text-white">
+                Atlas 9×16 Easel Board
+              </h2>
+              <span className="font-mono text-xs text-[#38BDF8]">#0D1014 · Elevated mount</span>
+            </div>
+            <AssetInspector assetKind="atlas-easel" />
+            <CollapsibleDetails
+              open={openAssetDetails.atlasEasel}
+              onToggle={() => toggleAssetDetail('atlasEasel')}
+              label="Details"
+            >
+              <p className="text-xs leading-relaxed text-slate-400">
+                Modular matte charcoal-black flat backing plate with a solid bottom resting shelf, low front retention lip, and dual aluminum rear mounting rails. Contains zero side or top walls so the 144 Rubik&apos;s cubes read cleanly from every angle. Toggle between mounted on the riser stand or solo inspection.
+              </p>
+            </CollapsibleDetails>
+          </article>
+
+          <article className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-display text-xl font-bold text-white">
+                Atlas Curved Studio Room
+              </h2>
+              <span className="font-mono text-xs text-[#FACC15]">4 curved walls · Glossy floor</span>
+            </div>
+            <AssetInspector assetKind="atlas-studio" />
+            <CollapsibleDetails
+              open={openAssetDetails.atlasStudio}
+              onToggle={() => toggleAssetDetail('atlasStudio')}
+              label="Details"
+            >
+              <p className="text-xs leading-relaxed text-slate-400">
+                Wide enclosed 360° studio cyclorama with rounded floor-to-wall cove curves on all four sides (left, right, front, and back) eliminating any exposed void. Features subtle satin-gloss floor reflections, grounded contact shading, and pure invisible PBR environment lighting with zero directional or point lights.
               </p>
             </CollapsibleDetails>
           </article>
