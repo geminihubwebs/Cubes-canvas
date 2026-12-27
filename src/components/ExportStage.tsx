@@ -44,7 +44,7 @@ export function ExportStage({ projectId }: ExportStageProps) {
       },
       getSfxCues: () => choreo.sfxCues,
       renderSfxWavBase64: async () => {
-        return renderCuesToWavBase64(choreo.sfxCues, choreo.duration);
+        return renderCuesToWavBase64(choreo.sfxCues, choreo.duration, item.bgm);
       },
     };
 

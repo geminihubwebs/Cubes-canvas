@@ -34,7 +34,7 @@ const STUDIO_PRESETS: StudioBackdrop[] = [
 ];
 
 const ATLAS_STUDIO_PRESETS: StudioBackdrop[] = [
-  { name: 'Iron Man Red', topHex: '#7A1414', bottomHex: '#B52222', reflectiveFloor: true },
+  { name: 'Iron Man Red', topHex: '#4A0909', bottomHex: '#721111', reflectiveFloor: true },
   { name: 'Studio Yellow', topHex: '#B8920C', bottomHex: '#E0BC1A', reflectiveFloor: true },
   { name: 'Studio Slate', topHex: '#1E293B', bottomHex: '#334155', reflectiveFloor: true },
   { name: 'Emerald Dark', topHex: '#132F25', bottomHex: '#205545', reflectiveFloor: true },
@@ -127,7 +127,7 @@ export function AssetInspector({
     if (isAtlasAsset) {
       envTex = buildAtlasPbrEnvironment(renderer);
       scene.environment = envTex;
-      scene.environmentIntensity = 0.78;
+      scene.environmentIntensity = 0.73;
     } else {
       const pmrem = new THREE.PMREMGenerator(renderer);
       envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;

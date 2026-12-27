@@ -155,21 +155,21 @@ export const TEMPLATES: TemplateSpec[] = [
     tagline: '9×16 elevated easel · 144 cubes · 7 hero solves · Grand reveal',
     description:
       'A dramatic behind-to-front camera sweep reveals a matte charcoal-black 9×16 easel elevated on a tall dark metallic dual-arm laptop riser stand matched to the backdrop color inside a wide seamless round curved red studio room under pure PBR studio lighting. All 144 full 3×3 Rubik’s cubes build bottom-to-top across 16 rows with varied mechanics (ledge slide, pop-and-drop, flip-in, and magnetic wave snap) and solid solved side faces matching Shorts. Seven scrambled hero cubes — strictly one per row — slide forward, hover, solve via authentic slice turns, and return flush before a slow 3/4 orbit zoom-out holds the completed Iron Man portrait for 4.2s.',
-    duration: 74.31,
+    duration: 78.71,
     loopTailSec: 0,
     fps: 60,
     width: 1920,
     height: 1080,
     endingStyle: 'Grand Zoom-Out & Hold',
-    cameraBehavior: 'Behind-to-front sweep, bottom-to-top climb, 3/4 orbit reveal',
+    cameraBehavior: 'Behind-to-front sweep, bottom-to-top climb, dynamic 3/4 portrait showcase',
     mockupImage: '/mockups/iron-man-longform.jpg',
     mockupLabel: 'Iron Man',
     referenceVideo: '',
     referenceFileName: '',
     backdrop: {
-      name: 'Studio Red Cove',
-      topHex: '#7A1414',
-      bottomHex: '#B52222',
+      name: 'Dark Red Studio Cove',
+      topHex: '#4A0909',
+      bottomHex: '#721111',
       reflectiveFloor: true,
     },
     defaultSeed: 52019,
@@ -180,9 +180,17 @@ export const TEMPLATES: TemplateSpec[] = [
       { id: 'lower', label: 'Rows 1–6', start: 4.2, end: 30.36, color: '#2563EB', description: 'Ledge slide & pop-drop builds + 3 hero solves' },
       { id: 'mid', label: 'Rows 7–11', start: 30.36, end: 48.01, color: '#FACC15', description: 'Staggered flip-in rows + 2 hero solves' },
       { id: 'upper', label: 'Rows 12–16', start: 48.01, end: 65.06, color: '#22C55E', description: 'Magnetic wave snap rows + 2 hero solves' },
-      { id: 'reveal', label: 'Grand Reveal', start: 65.06, end: 74.31, color: '#A855F7', description: '3/4 orbit zoom-out & 4.2s showcase hold' },
+      { id: 'reveal', label: 'Grand Reveal', start: 65.06, end: 78.71, color: '#A855F7', description: 'Pull-back reveal & dynamic right/left 3/4 portrait showcase' },
     ],
     usedSfxFiles: ['cube-pop', 'cube-land', 'rubik-crank'],
+    bgm: {
+      file: '/music/iron-man-heroic.mp3',
+      title: 'Arc Forge',
+      mood: 'Heroic dark-tech cinematic underscore matching Iron Man',
+      volume: 0.35,
+      fadeInSec: 3,
+      fadeOutSec: 3,
+    },
   },
 ];
 
@@ -211,5 +219,6 @@ export function templateToPlayable(template: TemplateSpec): PlayableItem {
     phases: template.phases,
     usedSfxFiles: template.usedSfxFiles,
     accentHex: template.accentHex,
+    bgm: template.bgm,
   };
 }

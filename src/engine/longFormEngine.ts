@@ -177,8 +177,8 @@ export interface LaptopRiserStandRig {
 
 const DEFAULT_ATLAS_STAND_BACKDROP: StudioBackdrop = {
   name: 'Iron Man Red',
-  topHex: '#7A1414',
-  bottomHex: '#B52222',
+  topHex: '#4A0909',
+  bottomHex: '#721111',
   reflectiveFloor: true,
 };
 
@@ -506,19 +506,37 @@ export function buildAtlasEaselBoard(): EaselBoardRig {
   };
 }
 
-/** Generates a soft radial grounded contact shadow texture for pure-IBL lighting */
+/** Generates a crisp layered studio grounded contact shadow texture (tight base footprint + soft rear cast falloff) */
 function createContactShadowTexture(): THREE.CanvasTexture {
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.06, size / 2, size / 2, size * 0.48);
-  grad.addColorStop(0, 'rgba(0,0,0,0.52)');
-  grad.addColorStop(0.52, 'rgba(0,0,0,0.22)');
-  grad.addColorStop(1, 'rgba(0,0,0,0.0)');
-  ctx.fillStyle = grad;
+  ctx.clearRect(0, 0, size, size);
+
+  // Broad soft ambient occlusion cast gently behind the tilted 9×16 easel
+  const broadGrad = ctx.createRadialGradient(size * 0.5, size * 0.42, size * 0.05, size * 0.5, size * 0.44, size * 0.48);
+  broadGrad.addColorStop(0, 'rgba(0,0,0,0.48)');
+  broadGrad.addColorStop(0.5, 'rgba(0,0,0,0.22)');
+  broadGrad.addColorStop(1, 'rgba(0,0,0,0.0)');
+  ctx.fillStyle = broadGrad;
   ctx.fillRect(0, 0, size, size);
+
+  // Tight deeper grounded shadow directly underneath the metallic base plate & rubber feet
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.52);
+  ctx.scale(1.08, 0.78);
+  const coreGrad = ctx.createRadialGradient(0, 0, size * 0.04, 0, 0, size * 0.28);
+  coreGrad.addColorStop(0, 'rgba(0,0,0,0.78)');
+  coreGrad.addColorStop(0.65, 'rgba(0,0,0,0.42)');
+  coreGrad.addColorStop(1, 'rgba(0,0,0,0.0)');
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -583,32 +601,32 @@ export function buildAtlasStudioEnvironment(
   const colAttr = new THREE.BufferAttribute(colArr, 3);
   roomGeo.setAttribute('color', colAttr);
 
-  // One unified satin-gloss PBR material across both floor and curved wall
+  // One unified glossy studio PBR material across floor and curved wall (catches smooth studio softbox sheen!)
   const roomMat = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
-    roughness: 0.32,
-    metalness: 0.05,
-    clearcoat: 0.24,
-    clearcoatRoughness: 0.34,
-    reflectivity: 0.55,
+    roughness: 0.16,
+    metalness: 0.09,
+    clearcoat: 0.84,
+    clearcoatRoughness: 0.13,
+    reflectivity: 0.88,
     side: THREE.DoubleSide,
   });
   const roomMesh = new THREE.Mesh(roomGeo, roomMat);
   roomMesh.position.y = -0.004;
   group.add(roomMesh);
 
-  // Soft grounded radial contact shadow right beneath the tall laptop riser stand base
+  // Rich layered studio contact shadow directly under the metallic base plate & tilted 9×16 easel
   const shadowTex = createContactShadowTexture();
-  const shadowGeo = new THREE.PlaneGeometry(15, 12);
+  const shadowGeo = new THREE.PlaneGeometry(24, 21);
   shadowGeo.rotateX(-Math.PI / 2);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.42,
+    opacity: 0.82,
   });
   const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
-  shadowMesh.position.set(0, 0.006, -1.55);
+  shadowMesh.position.set(0, 0.005, -2.35);
   group.add(shadowMesh);
 
   const topCol = new THREE.Color();
@@ -869,9 +887,8 @@ export function buildAtlasMosaicRig(
     reflectivity: 0.78,
   });
 
-  // Slightly rounded single-block cube body for the 144 seated cubes (crisp seam gaps matching Shorts)
-  // Plus a real 3×3 beveled tile overlay on ALL 6 sides so close-ups look 100% authentic at 60 FPS!
-  const bodyBlockGeo = new RoundedBoxGeometry(CUBE_SIZE - 0.008, CUBE_SIZE - 0.008, CUBE_SIZE - 0.008, 2, 0.036);
+  // Exact full-size cube body with crisp micro-bevel so stacked rows seal dead-flush with zero peeking gap!
+  const bodyBlockGeo = new RoundedBoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE, 2, 0.012);
   const frontStickerBase = createStickerGeometry(CUBIE_SIZE * 0.848, 0.042, 0.011, {
     depth: 0.006,
     bevelSegments: 2,
@@ -881,7 +898,8 @@ export function buildAtlasMosaicRig(
   });
   frontStickerBase.rotateX(Math.PI / 2);
 
-  const sideStickerGeo = new THREE.PlaneGeometry(CUBIE_SIZE * 0.84, CUBIE_SIZE * 0.84);
+  // Slightly inset side stickers so bright side colors stay strictly inside the flush seam boundary
+  const sideStickerGeo = new THREE.PlaneGeometry(CUBIE_SIZE * 0.78, CUBIE_SIZE * 0.78);
   disposableGeos.push(bodyBlockGeo, frontStickerBase, sideStickerGeo);
 
   // Use a single reusable geometry for all 9 front tiles per cube, merged cleanly with atlas UVs!
@@ -933,7 +951,8 @@ export function buildAtlasMosaicRig(
   const qNorm = quadNonIdx.attributes.normal;
   const qCount = qPos.count;
 
-  const halfCube = CUBE_SIZE / 2 + 0.0005;
+  // Flush against cube body (strictly inside LF_CUBE_STEP / 2 = CUBE_SIZE / 2 + 0.00025 -> zero clipping!)
+  const halfCube = CUBE_SIZE / 2 + 0.0002;
 
   for (let gridRow = 0; gridRow < LF_ROWS; gridRow++) {
     for (let col = 0; col < LF_COLS; col++) {

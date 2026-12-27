@@ -37,6 +37,7 @@ export function projectToPlayable(project: ProjectSpec): PlayableItem {
     accentHex: tpl.accentHex,
     createdAt: project.createdAt,
     socialCopy: project.socialCopy,
+    bgm: project.bgm ?? tpl.bgm,
   };
 }
 
@@ -68,6 +69,7 @@ export function resolvePlayableById(id: string): PlayableItem | null {
         phases: tpl.phases,
         usedSfxFiles: tpl.usedSfxFiles,
         accentHex: tpl.accentHex,
+        bgm: tpl.bgm,
       };
     }
   }

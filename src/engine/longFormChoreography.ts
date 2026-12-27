@@ -8,7 +8,7 @@ import {
   easeOutCubic,
   lerp,
 } from './seededRandom';
-import { CUBE_GAP, CUBE_SIZE, CUBE_STEP } from './rubiksGeometry';
+import { CUBE_SIZE } from './rubiksGeometry';
 import { buildSolvePlan, type SolvePlan } from './cubeMath';
 
 /**
@@ -19,8 +19,10 @@ export const LF_COLS = 9;
 export const LF_ROWS = 16;
 export const LF_TOTAL_CUBES = LF_COLS * LF_ROWS; // 144 cubes
 
-export const LF_BOARD_WIDTH = LF_COLS * CUBE_SIZE + (LF_COLS - 1) * CUBE_GAP; // ~9.014
-export const LF_BOARD_HEIGHT = LF_ROWS * CUBE_SIZE + (LF_ROWS - 1) * CUBE_GAP; // ~16.042
+export const LF_CUBE_GAP = 0.0005; // Hairline sub-mm spacing so stacked cubes touch flush without interpenetrating
+export const LF_CUBE_STEP = CUBE_SIZE + LF_CUBE_GAP;
+export const LF_BOARD_WIDTH = LF_COLS * CUBE_SIZE + (LF_COLS - 1) * LF_CUBE_GAP;
+export const LF_BOARD_HEIGHT = LF_ROWS * CUBE_SIZE + (LF_ROWS - 1) * LF_CUBE_GAP;
 export const LF_LEDGE_HEIGHT = 0.22; // Bottom lip holding cubes upright
 export const LF_LEDGE_DEPTH = CUBE_SIZE + 0.16;
 export const LF_BACKPLATE_THICKNESS = 0.24;
@@ -84,8 +86,8 @@ export interface CompiledAtlasChoreography {
 /** Local resting center (x, y, z) inside the easel board group for a given (gridRow, col) */
 export function getAtlasSlotLocalPos(gridRow: number, col: number): [number, number, number] {
   const buildRow = LF_ROWS - 1 - gridRow; // 0 = bottom ledge, 15 = top
-  const x = (col - (LF_COLS - 1) / 2) * CUBE_STEP;
-  const y = LF_LEDGE_HEIGHT + CUBE_SIZE / 2 + buildRow * CUBE_STEP;
+  const x = (col - (LF_COLS - 1) / 2) * LF_CUBE_STEP;
+  const y = LF_LEDGE_HEIGHT + CUBE_SIZE / 2 + buildRow * LF_CUBE_STEP;
   const z = CUBE_SIZE / 2; // Flush against front face (z = 0) of the backplate
   return [x, y, z];
 }
@@ -161,7 +163,7 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
   const camKeys: CamKeyframe[] = [];
 
   const getRowTarget = (buildRow: number, focusX = 0, zoomExtra = 0): { pos: [number, number, number]; target: [number, number, number] } => {
-    const localY = LF_LEDGE_HEIGHT + CUBE_SIZE / 2 + buildRow * CUBE_STEP;
+    const localY = LF_LEDGE_HEIGHT + CUBE_SIZE / 2 + buildRow * LF_CUBE_STEP;
     const worldCenter = easelLocalToWorld([focusX * 0.55, localY, CUBE_SIZE * 0.6], LF_REST_TILT_RAD);
     const dist = 8.4 + zoomExtra;
     const camLocal: [number, number, number] = [focusX * 0.68, localY + 0.55, CUBE_SIZE + dist];
@@ -310,7 +312,7 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
   const buildEndTime = cursor;
   const beatEnd = buildEndTime + 0.55;
   const revealEnd = beatEnd + 4.5;
-  const duration = Number((revealEnd + 4.2).toFixed(2)); // ~4.2s clean final hero hold (no exit vanish!)
+  const duration = Number((revealEnd + 8.6).toFixed(2)); // 8.6s dynamic front-hemisphere showcase sweep (never static!)
 
   // Settle camera tightly around the full 9×16 portrait with just a bit of the dark metallic stand visible below
   const fullMidWorld = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2 - 0.55, CUBE_SIZE * 0.45], LF_REST_TILT_RAD);
@@ -359,7 +361,7 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
       start: Number(buildEndTime.toFixed(2)),
       end: duration,
       color: '#E5E7EB',
-      description: 'Slow 3/4 zoom-out & 4.2s full portrait showcase hold',
+      description: 'Pull-back reveal & dynamic right/left 3/4 portrait showcase',
     },
   ];
 
@@ -448,11 +450,54 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
       ];
       cameraFov = lerp(38, 42, p);
     } else {
-      // Subtle living breathing hold on the finished portrait (no exit vanish!)
-      const holdP = clamp01((t - revealEnd) / Math.max(0.1, duration - revealEnd));
-      cameraPos = [Math.sin(holdP * Math.PI) * 0.45, fullHeroPos[1] + Math.sin(holdP * Math.PI) * 0.25, fullHeroPos[2] - holdP * 0.5];
-      cameraTarget = fullMidWorld;
-      cameraFov = 42;
+      // Dynamic front-hemisphere portrait showcase: sweeps right (+20°) slightly closer,
+      // glides across front-center to left (-20°), and settles back hero-center — full portrait always in frame!
+      const u = clamp01((t - revealEnd) / Math.max(0.1, duration - revealEnd));
+      const portraitCenter: [number, number, number] = easelLocalToWorld(
+        [0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2, CUBE_SIZE * 0.5],
+        LF_REST_TILT_RAD
+      );
+
+      // Keyframes across front hemisphere only (never goes behind the easel!)
+      const keys: Array<{
+        u: number;
+        azDeg: number;
+        dist: number;
+        yOffset: number;
+        targetMix: number; // 0 = fullMidWorld (shows hint of stand), 1 = portraitCenter (stand drops below frame)
+        fov: number;
+      }> = [
+        { u: 0.0, azDeg: 0, dist: fullHeroPos[2] - fullMidWorld[2], yOffset: 0.45, targetMix: 0.0, fov: 42 },
+        { u: 0.34, azDeg: 21, dist: 25.0, yOffset: 0.55, targetMix: 0.85, fov: 42 },
+        { u: 0.68, azDeg: -21, dist: 25.2, yOffset: 0.45, targetMix: 0.72, fov: 42 },
+        { u: 1.0, azDeg: 0, dist: 25.2, yOffset: 0.45, targetMix: 0.15, fov: 42 },
+      ];
+
+      let ka = keys[0];
+      let kb = keys[keys.length - 1];
+      for (let i = 0; i < keys.length - 1; i++) {
+        if (u >= keys[i].u && u <= keys[i + 1].u) {
+          ka = keys[i];
+          kb = keys[i + 1];
+          break;
+        }
+      }
+      const lp = easeInOutCubic(clamp01((u - ka.u) / Math.max(0.001, kb.u - ka.u)));
+      const az = (lerp(ka.azDeg, kb.azDeg, lp) * Math.PI) / 180;
+      const dist = lerp(ka.dist, kb.dist, lp);
+      const tMix = lerp(ka.targetMix, kb.targetMix, lp);
+      const tgt: [number, number, number] = [
+        lerp(fullMidWorld[0], portraitCenter[0], tMix),
+        lerp(fullMidWorld[1], portraitCenter[1], tMix),
+        lerp(fullMidWorld[2], portraitCenter[2], tMix),
+      ];
+      cameraTarget = tgt;
+      cameraPos = [
+        tgt[0] + Math.sin(az) * dist,
+        tgt[1] + lerp(ka.yOffset, kb.yOffset, lp),
+        tgt[2] + Math.cos(az) * dist,
+      ];
+      cameraFov = lerp(ka.fov, kb.fov, lp);
     }
 
     const cubes: AtlasCubePose[] = Array.from({ length: LF_TOTAL_CUBES }, () => ({

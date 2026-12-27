@@ -247,7 +247,7 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
     // Pure transparent PBR / IBL studio lighting (NO point, directional, spot, or hemisphere lights!)
     const envTex = buildAtlasPbrEnvironment(renderer);
     scene.environment = envTex;
-    scene.environmentIntensity = 0.78;
+    scene.environmentIntensity = 0.73;
 
     // Wide seamless 360° round cyclorama where floor and wall are one continuous curved mesh
     const studioEnv = buildAtlasStudioEnvironment(item.backdrop);
@@ -398,7 +398,7 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
 
   return (
     <div
-      className={`relative select-none bg-[#7A1414] ${className}`}
+      className={`relative select-none bg-[#4A0909] ${className}`}
       onClick={() => {
         if (!freeCamera && onTogglePlay) onTogglePlay();
       }}

@@ -62,21 +62,29 @@ export function ActiveView({
     setDisplayTime(0);
     setIsPlaying(false);
     setChoreo(null);
+    studioAudio.stopBgm();
     studioAudio.resetTimeline(-1);
     if (item) {
-      studioAudio.unlockAndPreload(item.usedSfxFiles);
+      studioAudio.unlockAndPreload(item.usedSfxFiles, item.bgm);
     }
+    return () => {
+      studioAudio.stopBgm();
+    };
   }, [item?.id]);
 
-  // Keep UI scrubber & SFX scheduler synced smoothly to deterministic timeRef
+  // Keep UI scrubber, SFX scheduler & BGM synced smoothly to deterministic timeRef
   useEffect(() => {
     if (!item) return;
+    if (!isPlaying) {
+      studioAudio.stopBgm();
+    }
     let rafId = 0;
     const sync = () => {
       const t = timeRef.current;
       setDisplayTime(t);
       if (choreo && isPlaying) {
         studioAudio.tick(t, choreo.sfxCues, true);
+        studioAudio.syncBgm(t, choreo.duration, true, item.bgm);
       }
       rafId = requestAnimationFrame(sync);
     };
@@ -120,7 +128,7 @@ export function ActiveView({
   }
 
   const handleTogglePlay = async () => {
-    await studioAudio.unlockAndPreload(item.usedSfxFiles);
+    await studioAudio.unlockAndPreload(item.usedSfxFiles, item.bgm);
     setIsPlaying((prev) => {
       const next = !prev;
       if (next) {
@@ -133,16 +141,19 @@ export function ActiveView({
         } else {
           studioAudio.resetTimeline(timeRef.current - 0.02);
         }
+      } else {
+        studioAudio.stopBgm();
       }
       return next;
     });
   };
 
   const handleRestart = async () => {
-    await studioAudio.unlockAndPreload(item.usedSfxFiles);
+    await studioAudio.unlockAndPreload(item.usedSfxFiles, item.bgm);
     timeRef.current = 0;
     setDisplayTime(0);
     stageRef.current?.setTime(0);
+    studioAudio.stopBgm();
     studioAudio.resetTimeline(-0.02);
     setIsPlaying(true);
   };
@@ -155,10 +166,11 @@ export function ActiveView({
   };
 
   const handleToggleMute = async () => {
-    await studioAudio.unlockAndPreload(item.usedSfxFiles);
+    await studioAudio.unlockAndPreload(item.usedSfxFiles, item.bgm);
     const next = !muted;
     setMuted(next);
     studioAudio.setMuted(next);
+    if (next) studioAudio.stopBgm();
   };
 
   const handleFullscreen = async () => {

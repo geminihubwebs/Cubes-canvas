@@ -52,3 +52,11 @@ Every future video project is a standalone TypeScript file inside `src/projects/
      - **Vault → Images** tab (under Project Images)
      - **Active** tab (with its full non-truncated `id` ready for GitHub Actions MP4 export)
    - Deleting a project later is simply removing its file from `src/projects/` and its line from `src/projects/index.ts`.
+
+## Standing Background Music Rule (All Projects With BGM)
+
+- **Mood matching**: Always choose or produce background music that matches the mood of the specific subject (character, flower, object, movie, or theme) featured in the mosaic.
+- **Volume balance**: Keep background music at **30%–40% volume relative to SFX** (`volume: 0.35` default when SFX are normalized around `1.0`) so pops, drops, and Rubik cranks stay crisp and prominent.
+- **Smooth fades**: Always apply a **3-second fade-in** at the start (`fadeInSec: 3`) and a **3-second fade-out** at the end (`fadeOutSec: 3`) in both live preview and offline MP4 exports.
+- **Local storage**: Save audio tracks locally under `public/music/` and attach them via the `bgm` field (`BgmTrackConfig`) on the template or project spec so live preview and GitHub Actions exports always stay offline-safe and frame-accurate.
+

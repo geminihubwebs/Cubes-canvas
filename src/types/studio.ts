@@ -34,6 +34,16 @@ export interface SfxCue {
   label: string;
 }
 
+export interface BgmTrackConfig {
+  file: string;
+  title: string;
+  mood: string;
+  /** Volume ratio relative to SFX (30–40%, default 0.35) */
+  volume: number;
+  fadeInSec: number;
+  fadeOutSec: number;
+}
+
 export interface StudioBackdrop {
   name: string;
   topHex: string;
@@ -82,6 +92,7 @@ export interface TemplateSpec {
   accentHex: string;
   phases: TemplatePhase[];
   usedSfxFiles: SfxFileId[];
+  bgm?: BgmTrackConfig;
 }
 
 export interface SocialCopy {
@@ -109,6 +120,7 @@ export interface ProjectSpec {
   height: number;
   notes?: string;
   socialCopy?: SocialCopy;
+  bgm?: BgmTrackConfig;
 }
 
 export interface PlayableItem {
@@ -133,6 +145,7 @@ export interface PlayableItem {
   accentHex: string;
   createdAt?: string;
   socialCopy?: SocialCopy;
+  bgm?: BgmTrackConfig;
 }
 
 export interface StudioExportBridge {

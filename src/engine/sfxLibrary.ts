@@ -1,4 +1,4 @@
-import type { SfxAssetInfo, SfxCue, SfxFileId } from '../types/studio';
+import type { BgmTrackConfig, SfxAssetInfo, SfxCue, SfxFileId } from '../types/studio';
 
 export const SFX_ASSETS: Record<SfxFileId, SfxAssetInfo> = {
   'rubik-crank': {
@@ -63,6 +63,8 @@ export const ALL_SFX_LIST: SfxAssetInfo[] = Object.values(SFX_ASSETS);
 
 const bufferCache = new Map<SfxFileId, AudioBuffer>();
 const rawArrayCache = new Map<SfxFileId, ArrayBuffer>();
+const bgmBufferCache = new Map<string, AudioBuffer>();
+const bgmRawCache = new Map<string, ArrayBuffer>();
 
 async function fetchRawBytes(id: SfxFileId): Promise<ArrayBuffer> {
   const cached = rawArrayCache.get(id);
@@ -77,6 +79,18 @@ async function fetchRawBytes(id: SfxFileId): Promise<ArrayBuffer> {
   return bytes.slice(0);
 }
 
+async function fetchRawBgmBytes(fileUrl: string): Promise<ArrayBuffer> {
+  const cached = bgmRawCache.get(fileUrl);
+  if (cached) return cached.slice(0);
+  const res = await fetch(fileUrl);
+  if (!res.ok) {
+    throw new Error(`Failed to load BGM asset: ${fileUrl}`);
+  }
+  const bytes = await res.arrayBuffer();
+  bgmRawCache.set(fileUrl, bytes);
+  return bytes.slice(0);
+}
+
 export class StudioAudioEngine {
   private ctx: AudioContext | null = null;
   private gainNode: GainNode | null = null;
@@ -86,6 +100,10 @@ export class StudioAudioEngine {
   private lastTime = -1;
   private loaded = false;
   private loadingPromise: Promise<void> | null = null;
+  private bgmSource: AudioBufferSourceNode | null = null;
+  private bgmGain: GainNode | null = null;
+  private activeBgmFile: string | null = null;
+  private lastBgmTimeline = -1;
 
   public isMuted(): boolean {
     return this.muted;
@@ -111,7 +129,10 @@ export class StudioAudioEngine {
     return this.ctx;
   }
 
-  public async unlockAndPreload(ids: SfxFileId[] = Object.keys(SFX_ASSETS) as SfxFileId[]): Promise<void> {
+  public async unlockAndPreload(
+    ids: SfxFileId[] = Object.keys(SFX_ASSETS) as SfxFileId[],
+    bgm?: BgmTrackConfig
+  ): Promise<void> {
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') {
@@ -140,7 +161,95 @@ export class StudioAudioEngine {
       this.loaded = true;
       this.loadingPromise = null;
     })();
+    if (bgm) {
+      this.preloadBgm(bgm.file);
+    }
     return this.loadingPromise;
+  }
+
+  public async preloadBgm(fileUrl: string): Promise<AudioBuffer | null> {
+    if (bgmBufferCache.has(fileUrl)) return bgmBufferCache.get(fileUrl)!;
+    const ctx = this.ensureContext();
+    if (!ctx) return null;
+    try {
+      const raw = await fetchRawBgmBytes(fileUrl);
+      const decoded = await ctx.decodeAudioData(raw);
+      bgmBufferCache.set(fileUrl, decoded);
+      return decoded;
+    } catch {
+      return null;
+    }
+  }
+
+  public stopBgm(): void {
+    if (this.bgmSource) {
+      try {
+        this.bgmSource.stop();
+      } catch {
+        // Ignore already-stopped source
+      }
+      this.bgmSource.disconnect();
+      this.bgmSource = null;
+    }
+    if (this.bgmGain) {
+      this.bgmGain.disconnect();
+      this.bgmGain = null;
+    }
+    this.activeBgmFile = null;
+    this.lastBgmTimeline = -1;
+  }
+
+  public syncBgm(
+    currentTime: number,
+    durationSec: number,
+    isPlaying: boolean,
+    bgm?: BgmTrackConfig
+  ): void {
+    if (!bgm || !isPlaying || this.muted) {
+      this.stopBgm();
+      return;
+    }
+    const ctx = this.ensureContext();
+    if (!ctx || !this.gainNode || ctx.state !== 'running') {
+      return;
+    }
+    const buf = bgmBufferCache.get(bgm.file);
+    if (!buf) {
+      // Trigger lazy load; will attach automatically once decoded on a subsequent tick
+      void this.preloadBgm(bgm.file);
+      return;
+    }
+
+    const fadeIn = Math.max(0.01, bgm.fadeInSec || 3);
+    const fadeOut = Math.max(0.01, bgm.fadeOutSec || 3);
+    const fadeInFactor = Math.min(1, Math.max(0, currentTime / fadeIn));
+    const fadeOutFactor = Math.min(1, Math.max(0, (durationSec - currentTime) / fadeOut));
+    const targetGain = Math.max(0, Math.min(1, bgm.volume)) * Math.min(fadeInFactor, fadeOutFactor);
+
+    const jumped =
+      this.activeBgmFile !== bgm.file ||
+      !this.bgmSource ||
+      Math.abs(currentTime - this.lastBgmTimeline) > 0.35;
+
+    if (jumped) {
+      this.stopBgm();
+      const src = ctx.createBufferSource();
+      const g = ctx.createGain();
+      src.buffer = buf;
+      src.loop = durationSec > buf.duration;
+      g.gain.setValueAtTime(targetGain, ctx.currentTime);
+      src.connect(g);
+      g.connect(this.gainNode);
+      const offset = Math.max(0, currentTime % buf.duration);
+      src.start(0, offset);
+      this.bgmSource = src;
+      this.bgmGain = g;
+      this.activeBgmFile = bgm.file;
+    } else if (this.bgmGain) {
+      this.bgmGain.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.03);
+    }
+
+    this.lastBgmTimeline = currentTime;
   }
 
   public async playSingle(id: SfxFileId, volume = 0.85, rate = 1): Promise<void> {
@@ -176,6 +285,7 @@ export class StudioAudioEngine {
   public resetTimeline(time = -1): void {
     this.firedIndices.clear();
     this.lastTime = time;
+    this.lastBgmTimeline = -1;
   }
 
   public tick(currentTime: number, cues: SfxCue[], isPlaying: boolean): void {
@@ -222,7 +332,11 @@ export const studioAudio = new StudioAudioEngine();
  * Offline deterministic audio mix rendered to 16-bit PCM stereo WAV base64.
  * Used by headless Chromium + export.mjs for frame-accurate MP4 audio.
  */
-export async function renderCuesToWavBase64(cues: SfxCue[], durationSec: number): Promise<string> {
+export async function renderCuesToWavBase64(
+  cues: SfxCue[],
+  durationSec: number,
+  bgm?: BgmTrackConfig
+): Promise<string> {
   const sampleRate = 44100;
   const totalSamples = Math.max(1, Math.ceil(durationSec * sampleRate));
   const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
@@ -241,6 +355,35 @@ export async function renderCuesToWavBase64(cues: SfxCue[], durationSec: number)
       }
     })
   );
+
+  // Mix mood-matched background music with exact fade-in and fade-out ramps
+  if (bgm && bgm.volume > 0) {
+    try {
+      const bgmBytes = await fetchRawBgmBytes(bgm.file);
+      const bgmBuf = await offline.decodeAudioData(bgmBytes);
+      const bgmSrc = offline.createBufferSource();
+      const bgmGain = offline.createGain();
+      bgmSrc.buffer = bgmBuf;
+      bgmSrc.loop = durationSec > bgmBuf.duration;
+
+      const vol = Math.max(0, Math.min(1, bgm.volume));
+      const fadeIn = Math.min(durationSec * 0.45, Math.max(0.05, bgm.fadeInSec || 3));
+      const fadeOut = Math.min(durationSec * 0.45, Math.max(0.05, bgm.fadeOutSec || 3));
+      const fadeOutStart = Math.max(fadeIn, durationSec - fadeOut);
+
+      bgmGain.gain.setValueAtTime(0, 0);
+      bgmGain.gain.linearRampToValueAtTime(vol, fadeIn);
+      bgmGain.gain.setValueAtTime(vol, fadeOutStart);
+      bgmGain.gain.linearRampToValueAtTime(0, durationSec);
+
+      bgmSrc.connect(bgmGain);
+      bgmGain.connect(offline.destination);
+      bgmSrc.start(0);
+      bgmSrc.stop(durationSec);
+    } catch {
+      // Skip missing BGM track cleanly without breaking SFX export
+    }
+  }
 
   for (const cue of cues) {
     const buf = decodedMap.get(cue.file);
