@@ -314,10 +314,33 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
   const revealEnd = beatEnd + 4.5;
   const duration = Number((revealEnd + 8.6).toFixed(2)); // 8.6s dynamic front-hemisphere showcase sweep (never static!)
 
-  // Settle camera tightly around the full 9×16 portrait with just a bit of the dark metallic stand visible below
-  const fullMidWorld = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2 - 0.55, CUBE_SIZE * 0.45], LF_REST_TILT_RAD);
-  const fullHeroPos: [number, number, number] = [0, fullMidWorld[1] + 0.45, 24.4];
+  // Anchor the new full reveal at 80% of the old pull-back (from top row 0% -> previous full hero 100%)
   const topHoldCam = getRowTarget(LF_ROWS - 1, 0, 0.35);
+  const oldFullMid = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2 - 0.55, CUBE_SIZE * 0.45], LF_REST_TILT_RAD);
+  const oldFullHeroPos: [number, number, number] = [0, oldFullMid[1] + 0.45, 24.4];
+  const portraitCenterWorld = easelLocalToWorld([0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2, CUBE_SIZE * 0.5], LF_REST_TILT_RAD);
+
+  const fullMidWorld: [number, number, number] = [
+    lerp(topHoldCam.target[0], oldFullMid[0], 0.8),
+    lerp(topHoldCam.target[1], portraitCenterWorld[1], 0.85),
+    lerp(topHoldCam.target[2], oldFullMid[2], 0.8),
+  ];
+  const fullHeroPos: [number, number, number] = [
+    lerp(topHoldCam.pos[0], oldFullHeroPos[0], 0.8),
+    lerp(topHoldCam.pos[1], oldFullHeroPos[1], 0.8) - 1.1,
+    lerp(topHoldCam.pos[2], oldFullHeroPos[2], 0.8),
+  ];
+  const dist80 = Math.hypot(
+    fullHeroPos[0] - fullMidWorld[0],
+    fullHeroPos[2] - fullMidWorld[2]
+  );
+  const distTop = Math.hypot(
+    topHoldCam.pos[0] - topHoldCam.target[0],
+    topHoldCam.pos[2] - topHoldCam.target[2]
+  );
+  const distOld100 = oldFullHeroPos[2] - oldFullMid[2];
+  const dist65 = lerp(distTop, distOld100, 0.65);
+
   camKeys.push({ t: beatEnd, pos: topHoldCam.pos, target: topHoldCam.target, fov: 38 });
 
   sfxCues.sort((a, b) => a.time - b.time);
@@ -450,27 +473,25 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
       ];
       cameraFov = lerp(38, 42, p);
     } else {
-      // Dynamic front-hemisphere portrait showcase: sweeps right (+20°) slightly closer,
-      // glides across front-center to left (-20°), and settles back hero-center — full portrait always in frame!
+      // Dynamic showcase starting from the new 80% anchor:
+      // 80% center -> right zoom-in 65% -> right zoom-out 80% -> left zoom-in 65% -> left zoom-out 80% -> center 80%
       const u = clamp01((t - revealEnd) / Math.max(0.1, duration - revealEnd));
-      const portraitCenter: [number, number, number] = easelLocalToWorld(
-        [0, LF_LEDGE_HEIGHT + LF_BOARD_HEIGHT / 2, CUBE_SIZE * 0.5],
-        LF_REST_TILT_RAD
-      );
+      const yBase = fullHeroPos[1] - fullMidWorld[1];
 
-      // Keyframes across front hemisphere only (never goes behind the easel!)
       const keys: Array<{
         u: number;
         azDeg: number;
         dist: number;
         yOffset: number;
-        targetMix: number; // 0 = fullMidWorld (shows hint of stand), 1 = portraitCenter (stand drops below frame)
+        targetYBias: number;
         fov: number;
       }> = [
-        { u: 0.0, azDeg: 0, dist: fullHeroPos[2] - fullMidWorld[2], yOffset: 0.45, targetMix: 0.0, fov: 42 },
-        { u: 0.34, azDeg: 21, dist: 25.0, yOffset: 0.55, targetMix: 0.85, fov: 42 },
-        { u: 0.68, azDeg: -21, dist: 25.2, yOffset: 0.45, targetMix: 0.72, fov: 42 },
-        { u: 1.0, azDeg: 0, dist: 25.2, yOffset: 0.45, targetMix: 0.15, fov: 42 },
+        { u: 0.0, azDeg: 0, dist: dist80, yOffset: yBase, targetYBias: 0.0, fov: 42 },
+        { u: 0.22, azDeg: 18, dist: dist65, yOffset: yBase + 0.45, targetYBias: 0.35, fov: 42 },
+        { u: 0.42, azDeg: 15, dist: dist80, yOffset: yBase + 0.15, targetYBias: 0.05, fov: 42 },
+        { u: 0.62, azDeg: -18, dist: dist65, yOffset: yBase + 0.35, targetYBias: 0.25, fov: 42 },
+        { u: 0.82, azDeg: -15, dist: dist80, yOffset: yBase + 0.1, targetYBias: 0.05, fov: 42 },
+        { u: 1.0, azDeg: 0, dist: dist80, yOffset: yBase, targetYBias: 0.0, fov: 42 },
       ];
 
       let ka = keys[0];
@@ -485,11 +506,10 @@ export function compileAtlasChoreography(seed = ATLAS_DEFAULT_SEED): CompiledAtl
       const lp = easeInOutCubic(clamp01((u - ka.u) / Math.max(0.001, kb.u - ka.u)));
       const az = (lerp(ka.azDeg, kb.azDeg, lp) * Math.PI) / 180;
       const dist = lerp(ka.dist, kb.dist, lp);
-      const tMix = lerp(ka.targetMix, kb.targetMix, lp);
       const tgt: [number, number, number] = [
-        lerp(fullMidWorld[0], portraitCenter[0], tMix),
-        lerp(fullMidWorld[1], portraitCenter[1], tMix),
-        lerp(fullMidWorld[2], portraitCenter[2], tMix),
+        fullMidWorld[0],
+        fullMidWorld[1] + lerp(ka.targetYBias, kb.targetYBias, lp),
+        fullMidWorld[2],
       ];
       cameraTarget = tgt;
       cameraPos = [

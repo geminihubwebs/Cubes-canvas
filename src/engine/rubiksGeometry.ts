@@ -13,11 +13,11 @@ export const CUBIE_SIZE = 0.318;
 export const CUBIE_GAP = 0.014;
 export const CUBIE_SPACING = CUBIE_SIZE + CUBIE_GAP; // 0.332
 export const CUBE_SIZE = CUBIE_SPACING * 2 + CUBIE_SIZE; // 0.982
-export const CUBE_GAP = 0.022;
-export const CUBE_STEP = CUBE_SIZE + CUBE_GAP; // 1.004
-export const MOSAIC_SPAN = GRID_SIZE * CUBE_SIZE + (GRID_SIZE - 1) * CUBE_GAP; // ~5.00
+export const CUBE_GAP = 0.0012; // Hairline sub-mm clearance so 5×5 cubes sit flush without interpenetration
+export const CUBE_STEP = CUBE_SIZE + CUBE_GAP; // 0.9832
+export const MOSAIC_SPAN = GRID_SIZE * CUBE_SIZE + (GRID_SIZE - 1) * CUBE_GAP; // ~4.915
 
-export const TRAY_INNER_CLEARANCE = 0.015;
+export const TRAY_INNER_CLEARANCE = 0.0012; // Tray inner walls hug outer cubes tightly with zero peeking gap
 export const TRAY_INNER_SPAN = MOSAIC_SPAN + TRAY_INNER_CLEARANCE * 2;
 export const TRAY_WALL_THICKNESS = 0.09;
 export const TRAY_OUTER_SPAN = TRAY_INNER_SPAN + TRAY_WALL_THICKNESS * 2;
@@ -187,8 +187,15 @@ const SIDE_COLOR_KEYS: Array<keyof SharedCubeResources['sideMats']> = [
 ];
 
 export function createSharedCubeResources(): SharedCubeResources {
-  const cubieGeo = new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 3, 0.042);
-  const stickerGeo = createStickerGeometry();
+  const cubieGeo = new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 3, 0.028);
+  // Sleek low-profile beveled side stickers (protrude ~0.0005 past plastic face so flush cubes never clip!)
+  const stickerGeo = createStickerGeometry(CUBIE_SIZE * 0.855, 0.04, 0.0008, {
+    depth: 0.0003,
+    bevelSegments: 2,
+    bevelSize: 0.004,
+    bevelThickness: 0.0003,
+    curveSegments: 6,
+  });
   // Slightly thicker top image tile with a smoother rounded bezel matching the outer tile footprint
   const topStickerGeo = createStickerGeometry(CUBIE_SIZE * 0.848, 0.042, 0.011, {
     depth: 0.0065,
@@ -285,6 +292,7 @@ export function buildRubiksCube(
   };
 
   const stickerOffset = CUBIE_SIZE / 2 - 0.0005;
+  const sideStickerOffset = CUBIE_SIZE / 2 - 0.0001;
 
   for (let x = -1; x <= 1; x++) {
     for (let y = -1; y <= 1; y++) {
@@ -328,7 +336,7 @@ export function buildRubiksCube(
         // Bottom face (-Y): randomized per cube
         if (y === -1) {
           const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.bottom]);
-          tile.position.set(0, -stickerOffset, 0);
+          tile.position.set(0, -sideStickerOffset, 0);
           tile.rotation.x = Math.PI;
           cubieGroup.add(tile);
         }
@@ -336,7 +344,7 @@ export function buildRubiksCube(
         // Front face (+Z, facing camera): randomized per cube
         if (z === 1) {
           const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.front]);
-          tile.position.set(0, 0, stickerOffset);
+          tile.position.set(0, 0, sideStickerOffset);
           tile.rotation.x = Math.PI / 2;
           cubieGroup.add(tile);
         }
@@ -344,7 +352,7 @@ export function buildRubiksCube(
         // Back face (-Z): randomized per cube
         if (z === -1) {
           const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.back]);
-          tile.position.set(0, 0, -stickerOffset);
+          tile.position.set(0, 0, -sideStickerOffset);
           tile.rotation.x = -Math.PI / 2;
           cubieGroup.add(tile);
         }
@@ -352,7 +360,7 @@ export function buildRubiksCube(
         // Right face (+X): randomized per cube
         if (x === 1) {
           const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.right]);
-          tile.position.set(stickerOffset, 0, 0);
+          tile.position.set(sideStickerOffset, 0, 0);
           tile.rotation.z = -Math.PI / 2;
           cubieGroup.add(tile);
         }
@@ -360,7 +368,7 @@ export function buildRubiksCube(
         // Left face (-X): randomized per cube
         if (x === -1) {
           const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.left]);
-          tile.position.set(-stickerOffset, 0, 0);
+          tile.position.set(-sideStickerOffset, 0, 0);
           tile.rotation.z = Math.PI / 2;
           cubieGroup.add(tile);
         }

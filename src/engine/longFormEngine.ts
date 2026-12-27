@@ -543,39 +543,78 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates ONE single continuous, completely round 360° studio cyclorama (floor + curved cove + wall):
- * Flat circular floor (radius 82) curving seamlessly up through a huge rounded cove fillet (radius 26)
- * into a tall seamless circular wall rising to y = 98 — zero corners, zero triangles, zero separate planes!
+ * Generates ONE single continuous seamless studio cyclorama (floor + tight curved cove + broad walls):
+ * - Uses a superellipse (exponent p = 4) horizontal cross-section for wide, gently rounded walls
+ *   (significantly flatter wall-to-wall than a circle, zero harsh corners!).
+ * - Tighter floor-to-wall cove curve (coveRadius = 9) keeping a smooth studio sweep without overly deep curve.
+ * - Zero separate floor plane, zero void from any angle!
  */
-function buildRoundCycloramaGeometry(
-  flatFloorRadius = 82,
-  coveRadius = 26,
-  wallHeight = 98,
+function buildSeamlessStudioCycloramaGeometry(
+  rx = 88,
+  rz = 76,
+  coveRadius = 9,
+  wallHeight = 115,
   radialSegs = 96,
-  coveSegs = 28
+  coveSegs = 16
 ): THREE.BufferGeometry {
-  const pts: THREE.Vector2[] = [];
-  // Inner center to edge of wide flat floor
-  pts.push(new THREE.Vector2(0.0, 0.0));
-  pts.push(new THREE.Vector2(flatFloorRadius * 0.35, 0.0));
-  pts.push(new THREE.Vector2(flatFloorRadius * 0.72, 0.0));
-  pts.push(new THREE.Vector2(flatFloorRadius, 0.0));
+  const p = 4.0;
+  const ringRadiiFrac = [0.0, 0.28, 0.56, 0.8];
+  const ringsPerSlice = ringRadiiFrac.length + coveSegs + 3;
+  const vertsPerRing = radialSegs + 1;
 
-  // Smooth circular quarter-arc cove blending floor directly into round wall
-  for (let i = 1; i <= coveSegs; i++) {
-    const theta = (i / coveSegs) * (Math.PI / 2);
-    const r = flatFloorRadius + coveRadius * Math.sin(theta);
-    const y = coveRadius * (1 - Math.cos(theta));
-    pts.push(new THREE.Vector2(r, y));
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  // Build radial slices around the perimeter (seam wrapped cleanly with radialSegs + 1)
+  for (let s = 0; s < vertsPerRing; s++) {
+    const theta = (s / radialSegs) * Math.PI * 2;
+    const ct = Math.cos(theta);
+    const st = Math.sin(theta);
+
+    // Distance to superellipse boundary along angle theta
+    const denom = Math.pow(
+      Math.pow(Math.abs(ct) / rx, p) + Math.pow(Math.abs(st) / rz, p),
+      1 / p
+    );
+    const maxR = 1 / Math.max(1e-6, denom);
+    const flatR = Math.max(12, maxR - coveRadius);
+
+    // 1. Flat floor rings out to start of cove curve
+    for (let i = 0; i < ringRadiiFrac.length; i++) {
+      const r = flatR * ringRadiiFrac[i];
+      positions.push(ct * r, 0.0, st * r);
+    }
+
+    // 2. Crisp quarter-arc floor-to-wall cove fillet (radius = 9)
+    for (let i = 1; i <= coveSegs; i++) {
+      const phi = (i / coveSegs) * (Math.PI / 2);
+      const r = flatR + coveRadius * Math.sin(phi);
+      const y = coveRadius * (1 - Math.cos(phi));
+      positions.push(ct * r, y, st * r);
+    }
+
+    // 3. Broad straight wall rising vertically past every camera angle
+    positions.push(ct * maxR, coveRadius + wallHeight * 0.35, st * maxR);
+    positions.push(ct * maxR, coveRadius + wallHeight * 0.7, st * maxR);
+    positions.push(ct * maxR, coveRadius + wallHeight, st * maxR);
   }
 
-  // Tall seamless round wall extending straight upward past every possible camera angle
-  const outerR = flatFloorRadius + coveRadius;
-  pts.push(new THREE.Vector2(outerR, coveRadius + wallHeight * 0.35));
-  pts.push(new THREE.Vector2(outerR, coveRadius + wallHeight * 0.7));
-  pts.push(new THREE.Vector2(outerR, coveRadius + wallHeight));
+  for (let s = 0; s < radialSegs; s++) {
+    const rowA = s * ringsPerSlice;
+    const rowB = (s + 1) * ringsPerSlice;
+    for (let r = 0; r < ringsPerSlice - 1; r++) {
+      const a = rowA + r;
+      const b = rowB + r;
+      const c = rowB + r + 1;
+      const d = rowA + r + 1;
+      indices.push(a, b, c);
+      indices.push(a, c, d);
+    }
+  }
 
-  const geo = new THREE.LatheGeometry(pts, radialSegs);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
 }
@@ -587,28 +626,28 @@ export interface AtlasStudioEnvironmentRig {
 }
 
 /**
- * Wide, completely round seamless 360° cyclorama room where floor and wall are ONE continuous
- * curved mesh (zero separate floor plane, zero corners, zero void from any camera angle).
+ * Wide, gently rounded seamless 360° cyclorama room where floor and walls are ONE continuous
+ * curved mesh (zero separate floor plane, gentler floor-to-wall and wall-to-wall curves).
  */
 export function buildAtlasStudioEnvironment(
   initialBackdrop: StudioBackdrop
 ): AtlasStudioEnvironmentRig {
   const group = new THREE.Group();
 
-  const roomGeo = buildRoundCycloramaGeometry(82, 26, 98, 96, 28);
+  const roomGeo = buildSeamlessStudioCycloramaGeometry(88, 76, 9, 115, 96, 16);
   const posAttr = roomGeo.attributes.position;
   const colArr = new Float32Array(posAttr.count * 3);
   const colAttr = new THREE.BufferAttribute(colArr, 3);
   roomGeo.setAttribute('color', colAttr);
 
-  // One unified glossy studio PBR material across floor and curved wall (catches smooth studio softbox sheen!)
+  // Balanced satin-gloss studio PBR material (reduced glossiness slightly from before)
   const roomMat = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
-    roughness: 0.16,
-    metalness: 0.09,
-    clearcoat: 0.84,
-    clearcoatRoughness: 0.13,
-    reflectivity: 0.88,
+    roughness: 0.22,
+    metalness: 0.07,
+    clearcoat: 0.56,
+    clearcoatRoughness: 0.22,
+    reflectivity: 0.72,
     side: THREE.DoubleSide,
   });
   const roomMesh = new THREE.Mesh(roomGeo, roomMat);

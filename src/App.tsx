@@ -36,11 +36,29 @@ export default function App() {
   return <StudioShell />;
 }
 
+const QUALITY_STORAGE_KEY = 'cube-canvas-quality-mode';
+
 function StudioShell() {
   const [mainTab, setMainTab] = useState<MainTab>('active');
   const [vaultTab, setVaultTab] = useState<VaultTab>('home');
   const [activeItem, setActiveItem] = useState<PlayableItem | null>(() => getMostRecentPlayable());
-  const [qualityMode, setQualityMode] = useState<QualityMode>('live-3d');
+  const [qualityMode, setQualityMode] = useState<QualityMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(QUALITY_STORAGE_KEY);
+      if (saved === 'ultra-smooth' || saved === 'live-3d') return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'live-3d';
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(QUALITY_STORAGE_KEY, qualityMode);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [qualityMode]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });

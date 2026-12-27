@@ -127,7 +127,7 @@ export function AssetInspector({
     if (isAtlasAsset) {
       envTex = buildAtlasPbrEnvironment(renderer);
       scene.environment = envTex;
-      scene.environmentIntensity = 0.73;
+      scene.environmentIntensity = 0.67;
     } else {
       const pmrem = new THREE.PMREMGenerator(renderer);
       envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
