@@ -142,6 +142,9 @@ export class StudioAudioEngine {
         // Ignore autoplay rejection before user gesture.
       }
     }
+    if (bgm) {
+      void this.preloadBgm(bgm.file);
+    }
     if (this.loaded) return;
     if (this.loadingPromise) return this.loadingPromise;
 
@@ -161,9 +164,6 @@ export class StudioAudioEngine {
       this.loaded = true;
       this.loadingPromise = null;
     })();
-    if (bgm) {
-      this.preloadBgm(bgm.file);
-    }
     return this.loadingPromise;
   }
 

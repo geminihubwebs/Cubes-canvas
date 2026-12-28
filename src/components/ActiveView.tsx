@@ -23,6 +23,7 @@ import { SFX_ASSETS, studioAudio } from '../engine/sfxLibrary';
 import type { CompiledChoreography } from '../engine/choreographies';
 import type { CompiledAtlasChoreography } from '../engine/longFormChoreography';
 import { ExportPanel } from './ExportPanel';
+import { ThumbnailSection } from './ThumbnailSection';
 
 interface ActiveViewProps {
   item: PlayableItem | null;
@@ -572,7 +573,15 @@ export function ActiveView({
               })}
             </div>
           </section>
+          {isLongForm && (
+            <ThumbnailSection item={item} concepts={item.socialCopy.thumbnails} />
+          )}
         </>
+      )}
+
+      {/* Long-form thumbnail showcase on Atlas template preview so the 3-variant 1280×720 downloader works immediately */}
+      {item.kind === 'template' && isLongForm && (
+        <ThumbnailSection item={item} />
       )}
 
       {/* Sound Effects Overview (replaces Animation Overview) */}

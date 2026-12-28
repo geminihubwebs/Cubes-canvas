@@ -184,9 +184,9 @@ export const TEMPLATES: TemplateSpec[] = [
     ],
     usedSfxFiles: ['cube-pop', 'cube-land', 'rubik-crank'],
     bgm: {
-      file: '/music/iron-man-heroic.mp3',
-      title: 'Arc Forge',
-      mood: 'Heroic dark-tech cinematic underscore matching Iron Man',
+      file: '/music/atlas-deliberate-thought.mp3',
+      title: 'Deliberate Thought',
+      mood: 'Subtle calm electronic flow · Kevin MacLeod (CC BY 4.0)',
       volume: 0.35,
       fadeInSec: 3,
       fadeOutSec: 3,

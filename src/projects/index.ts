@@ -1,13 +1,25 @@
 import type { PlayableItem, ProjectSpec } from '../types/studio';
 import { getTemplateById } from '../templates';
 import { drDoomProject } from './dr-doom';
+import { christmasMarketProject } from './christmas-market';
+import { dunePartThreeProject } from './dune-part-three';
+import { bigBenLondonProject } from './big-ben-london';
+import { indiaFlagProject } from './india-flag';
+import { statueOfLibertyProject } from './statue-of-liberty';
 
 /**
  * Standalone project registry.
  * To add a future project, create `src/projects/<project-slug>.ts` and import it here.
  * See `PROJECT_WORKFLOW.md` for the full checklist.
  */
-export const PROJECTS: ProjectSpec[] = [drDoomProject];
+export const PROJECTS: ProjectSpec[] = [
+  drDoomProject,
+  christmasMarketProject,
+  dunePartThreeProject,
+  bigBenLondonProject,
+  indiaFlagProject,
+  statueOfLibertyProject,
+];
 
 export function getProjectById(id: string): ProjectSpec | undefined {
   return PROJECTS.find((p) => p.id === id);

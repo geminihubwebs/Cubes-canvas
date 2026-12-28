@@ -95,13 +95,28 @@ export interface TemplateSpec {
   bgm?: BgmTrackConfig;
 }
 
+export type ThumbnailVariant = 'pure-visual' | 'before-after' | 'curiosity-hook';
+
+export interface ThumbnailConcept {
+  id: string;
+  label: string;
+  variant: ThumbnailVariant;
+  /** Strictly 2–3 words max for curiosity-hook only — never repeat these words in the title */
+  hookText?: string;
+  subHint?: string;
+  accentHex?: string;
+  pairedTitleIndex: 0 | 1 | 2;
+}
+
 export interface SocialCopy {
   /** 3 distinct TikTok captions referencing both the image & Rubik's cube solving; each has 5 lowercase hashtags incl. #cubecanvas */
   tiktokCaptions: [string, string, string];
-  /** 3 distinct YouTube Shorts titles referencing both the image & Rubik's cube solving; each has 1 hashtag (index 0 always has #shorts) */
+  /** 3 distinct YouTube titles referencing both the image & Rubik's cube solving (never repeating thumbnail hook text!) */
   youtubeTitles: [string, string, string];
   /** 3 descriptions paired 1-to-1 with youtubeTitles (copied separately); each has 5 lowercase hashtags */
   youtubeDescriptions: [string, string, string];
+  /** 3 distinct 1280×720 A/B/C YouTube thumbnail concepts (required for Atlas long-form projects) */
+  thumbnails?: [ThumbnailConcept, ThumbnailConcept, ThumbnailConcept];
 }
 
 export interface ProjectSpec {

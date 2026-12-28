@@ -59,4 +59,45 @@ Every future video project is a standalone TypeScript file inside `src/projects/
 - **Volume balance**: Keep background music at **30%–40% volume relative to SFX** (`volume: 0.35` default when SFX are normalized around `1.0`) so pops, drops, and Rubik cranks stay crisp and prominent.
 - **Smooth fades**: Always apply a **3-second fade-in** at the start (`fadeInSec: 3`) and a **3-second fade-out** at the end (`fadeOutSec: 3`) in both live preview and offline MP4 exports.
 - **Local storage**: Save audio tracks locally under `public/music/` and attach them via the `bgm` field (`BgmTrackConfig`) on the template or project spec so live preview and GitHub Actions exports always stay offline-safe and frame-accurate.
+- **Current Atlas default track**: `"Deliberate Thought"` by Kevin MacLeod (`incompetech.com`), saved as `public/music/atlas-deliberate-thought.mp3` (177.5s — longer than the video with zero looping, normalized to `-18 LUFS` / `-2.0 dB` peak, subtle calm electronic bed with no big orchestral hits). License: Creative Commons: By Attribution 4.0 (`http://creativecommons.org/licenses/by/4.0/`).
+
+## Long-Form Atlas Thumbnail & Title Rules
+
+Full research notes live in [`THUMBNAIL_STRATEGY.md`](./THUMBNAIL_STRATEGY.md). Summary required for every new **Atlas** project:
+
+- **3 Distinct 1280×720 Thumbnails (`socialCopy.thumbnails`)**: Rendered under **YouTube Descriptions** with a top-right download button on each card (JPEG `0.92`, guaranteed `< 2 MB`, bottom-right timestamp corner kept clear):
+  1. `pure-visual` — Zero text, high-contrast tilted 3D Rubik's mosaic portrait against dark void.
+  2. `before-after` — Vertical split from scrambled cubes (left) to completed mosaic portrait (right).
+  3. `curiosity-hook` — Macro close-up portrait + bold 2–3 word hook badge in the upper-left/left safe zone.
+- **Strict Non-Repetition Rule**: Whatever text appears inside the thumbnail **must never** be repeated verbatim in the YouTube title. Let the thumbnail spark curiosity visually and let the title expand on the story.
+- **Casual Human Copy**: Never mention internal studio counts (cube count or move count) in titles, captions, or descriptions unless explicitly requested.
+
+## Daily 5-Shorts Pinterest Image Search Workflow
+
+Whenever the user asks for their **daily 5 Shorts images** (or "give me 5 images to search on Pinterest"):
+
+1. **Always output 5 exact copy-ready Pinterest search queries** — formatted clearly so each query can be copied with one tap.
+2. **MANDATORY suffix rule**: Every single Pinterest search query **must end with `square image`** (no exceptions).
+3. **5 different genres per day**: Never give 5 of the same type in one day. Rotate cleanly across 5 distinct high-recognition categories so the channel feed stays fresh and exciting.
+4. **Mosaic readability rule (15×15 front tiles on 5×5 cubes)**: Prefer subjects that are **instantly recognizable in under 0.5 seconds** — centered close-ups, bold contrasting colors, clean silhouettes, and minimal background clutter. Avoid wide crowded scenes or tiny unreadable text.
+5. **Trending & timely picks**: Whenever recommending a **movie cover art / character** or **seasonal image**, check what is actually trending/in-season right now (current box office hits, viral shows, or current holiday/season).
+6. **Avoid repeats**: Skip characters or images already used in `src/projects/`.
+
+### High-Recognition Genre Pool (Rotate 5 Per Day)
+- **Trending Movie / TV / Anime Characters** — iconic close-up faces, masks, helmets (e.g., superheroes, anime leads, Pixar/DreamWorks characters)
+- **Trending Movie Posters / Cover Art** — current viral box office & streaming hits with bold central artwork
+- **Supercars & Iconic Vehicles** — dramatic front or 3/4 studio shots (sports cars, F1 cars, motorcycles, planes)
+- **Flags & National Symbols** — bold geometric colors (read ultra-sharp on Rubik's cube tiles)
+- **Famous Landmarks & Public Places** — Statue of Liberty, Grand Canyon, Eiffel Tower, Pyramids, Big Ben, Mount Fuji, Colosseum
+- **App Icons & Iconic Logos** — clean rounded icons & recognizable symbols (music, gaming, social, tech brands)
+- **Actors, Musicians & Public Figures** — crisp high-contrast close-up portraits of globally famous faces & athletes
+- **Video Game Characters & Icons** — bold stylized characters and emblems
+- **Sports Icons, Crests & Trophies** — iconic trophies, balls, jerseys, club badges
+- **Animals & Wildlife** — bold symmetrical close-up portraits (lion, tiger, panda, eagle, shark, butterfly)
+- **Food, Flowers & Everyday Objects** — vibrant macro shots on clean backgrounds (rose, strawberry, donut, burger, camera)
+- **Seasonal & Holiday Pictures** — fireworks, New Year themes, winter cabin/snow, autumn maple leaf, Halloween pumpkin, beach sunset, cherry blossoms
+
+### Example Daily Query Format
+- `1.` `<Genre>` — `<exact query ending in square image>`
+- Always pick **1–2 bold crowd-pullers** (trending movie/character or celebrity), **1 crisp geometric icon/flag/logo**, **1 world landmark or car/animal**, and **1 timely seasonal or wildcard visual**.
 
