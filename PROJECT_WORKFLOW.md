@@ -53,6 +53,12 @@ Every future video project is a standalone TypeScript file inside `src/projects/
      - **Active** tab (with its full non-truncated `id` ready for GitHub Actions MP4 export)
    - Deleting a project later is simply removing its file from `src/projects/` and its line from `src/projects/index.ts`.
 
+### Automatic Guarantee on Every New Project (No Reminder Needed)
+- Always **assign/rotate the template** (`everest`, `prism`, `swiss`, `neon`) unless the user explicitly specifies one.
+- Always **pick a fresh complementary studio backdrop** sampled directly from the image colors.
+- Always **generate a unique random `seed`** so scramble/solve order, spiral/flip arrangement, and spin directions are freshly varied every time.
+- Always **verify real SFX audio cues attach automatically** (`compileChoreography(templateId, seed).sfxCues.length > 0`) and keep the project's `duration` synced exactly to its compiled choreography.
+
 ## Standing Background Music Rule (All Projects With BGM)
 
 - **Mood matching**: Always choose or produce background music that matches the mood of the specific subject (character, flower, object, movie, or theme) featured in the mosaic.

@@ -98,8 +98,7 @@ export class StudioAudioEngine {
   private volume = 0.85;
   private firedIndices = new Set<number>();
   private lastTime = -1;
-  private loaded = false;
-  private loadingPromise: Promise<void> | null = null;
+  private inFlightLoads = new Map<SfxFileId, Promise<void>>();
   private bgmSource: AudioBufferSourceNode | null = null;
   private bgmGain: GainNode | null = null;
   private activeBgmFile: string | null = null;
@@ -145,26 +144,29 @@ export class StudioAudioEngine {
     if (bgm) {
       void this.preloadBgm(bgm.file);
     }
-    if (this.loaded) return;
-    if (this.loadingPromise) return this.loadingPromise;
-
-    this.loadingPromise = (async () => {
-      await Promise.all(
-        ids.map(async (id) => {
-          if (bufferCache.has(id)) return;
+    // Always ensure both requested IDs and the full lightweight 8-file SFX library (74 KB total)
+    // are decoded so switching between Everest, Prism, Swiss, Neon, and Atlas never plays silently.
+    const allIds = Array.from(new Set([...ids, ...(Object.keys(SFX_ASSETS) as SfxFileId[])]));
+    await Promise.all(
+      allIds.map(async (id) => {
+        if (bufferCache.has(id)) return;
+        const existing = this.inFlightLoads.get(id);
+        if (existing) return existing;
+        const task = (async () => {
           try {
             const raw = await fetchRawBytes(id);
             const decoded = await ctx.decodeAudioData(raw);
             bufferCache.set(id, decoded);
           } catch {
             // Silently ignore if audio decode fails in restricted environments.
+          } finally {
+            this.inFlightLoads.delete(id);
           }
-        })
-      );
-      this.loaded = true;
-      this.loadingPromise = null;
-    })();
-    return this.loadingPromise;
+        })();
+        this.inFlightLoads.set(id, task);
+        return task;
+      })
+    );
   }
 
   public async preloadBgm(fileUrl: string): Promise<AudioBuffer | null> {
@@ -319,6 +321,9 @@ export class StudioAudioEngine {
           src.connect(g);
           g.connect(this.gainNode);
           src.start(0);
+        } else if (!buf) {
+          // Safety net: kick off decode immediately if a cue somehow fired before preload finished
+          void this.unlockAndPreload([cue.file]);
         }
       }
     }
