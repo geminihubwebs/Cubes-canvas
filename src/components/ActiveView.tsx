@@ -48,6 +48,8 @@ export function ActiveView({
   const stageRef = useRef<MosaicStageHandle>(null);
   const fullscreenShellRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef(0);
+  const autoPlayOnReadyRef = useRef(false);
+  const [stageLoaded, setStageLoaded] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [displayTime, setDisplayTime] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -57,33 +59,33 @@ export function ActiveView({
   const [playingSfxId, setPlayingSfxId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Reset timeline when switching active item (always starts paused, no auto-play)
+  // Reset timeline when switching active item — stay unloaded/still until user taps Play so landing never hangs
   useEffect(() => {
     timeRef.current = 0;
+    autoPlayOnReadyRef.current = false;
+    setStageLoaded(false);
     setDisplayTime(0);
     setIsPlaying(false);
     setChoreo(null);
     studioAudio.stopBgm();
     studioAudio.resetTimeline(-1);
-    if (item) {
-      studioAudio.unlockAndPreload(item.usedSfxFiles, item.bgm);
-    }
     return () => {
       studioAudio.stopBgm();
     };
   }, [item?.id]);
 
-  // Keep UI scrubber, SFX scheduler & BGM synced smoothly to deterministic timeRef
+  // Keep UI scrubber, SFX scheduler & BGM synced smoothly only once 3D stage is loaded & playing
   useEffect(() => {
-    if (!item) return;
+    if (!item || !stageLoaded) return;
     if (!isPlaying) {
       studioAudio.stopBgm();
+      return;
     }
     let rafId = 0;
     const sync = () => {
       const t = timeRef.current;
       setDisplayTime(t);
-      if (choreo && isPlaying) {
+      if (choreo) {
         studioAudio.tick(t, choreo.sfxCues, true);
         studioAudio.syncBgm(t, choreo.duration, true, item.bgm);
       }
@@ -91,7 +93,7 @@ export function ActiveView({
     };
     rafId = requestAnimationFrame(sync);
     return () => cancelAnimationFrame(rafId);
-  }, [item, choreo, isPlaying]);
+  }, [item, stageLoaded, choreo, isPlaying]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -128,8 +130,24 @@ export function ActiveView({
     );
   }
 
+  const handleStageReady = (c: CompiledChoreography | CompiledAtlasChoreography) => {
+    setChoreo(c);
+    if (autoPlayOnReadyRef.current) {
+      autoPlayOnReadyRef.current = false;
+      studioAudio.resetTimeline(timeRef.current - 0.02);
+      setIsPlaying(true);
+    }
+  };
+
   const handleTogglePlay = async () => {
-    await studioAudio.unlockAndPreload(item.usedSfxFiles, item.bgm);
+    const audioReady = studioAudio.unlockAndPreload(item.usedSfxFiles, item.bgm);
+    if (!stageLoaded) {
+      autoPlayOnReadyRef.current = true;
+      setStageLoaded(true);
+      await audioReady;
+      return;
+    }
+    await audioReady;
     setIsPlaying((prev) => {
       const next = !prev;
       if (next) {
@@ -153,15 +171,25 @@ export function ActiveView({
     await studioAudio.unlockAndPreload(item.usedSfxFiles, item.bgm);
     timeRef.current = 0;
     setDisplayTime(0);
-    stageRef.current?.setTime(0);
     studioAudio.stopBgm();
     studioAudio.resetTimeline(-0.02);
+    if (!stageLoaded) {
+      autoPlayOnReadyRef.current = true;
+      setStageLoaded(true);
+      return;
+    }
+    stageRef.current?.setTime(0);
     setIsPlaying(true);
   };
 
   const handleScrub = (val: number) => {
     timeRef.current = val;
     setDisplayTime(val);
+    if (!stageLoaded) {
+      autoPlayOnReadyRef.current = false;
+      setStageLoaded(true);
+      return;
+    }
     stageRef.current?.setTime(val);
     studioAudio.resetTimeline(val);
   };
@@ -230,7 +258,42 @@ export function ActiveView({
               : 'aspect-[9/16] w-full max-w-[360px]'
         }`}
       >
-        {isLongForm ? (
+        {!stageLoaded ? (
+          <button
+            type="button"
+            onClick={handleTogglePlay}
+            aria-label={`Load and play ${item.title}`}
+            className="group relative flex h-full w-full flex-col items-center justify-center overflow-hidden p-6 text-center cursor-pointer"
+            style={{
+              background: isLongForm
+                ? `radial-gradient(ellipse 85% 65% at 50% 62%, ${item.backdrop.bottomHex} 0%, #050608 75%)`
+                : `linear-gradient(180deg, ${item.backdrop.topHex} 0%, ${item.backdrop.bottomHex} 100%)`,
+            }}
+          >
+            <div className="absolute inset-0 bg-black/28" />
+            <div
+              className={`relative overflow-hidden rounded-2xl border border-white/15 bg-[#12161B] p-2 shadow-[0_24px_55px_rgba(0,0,0,0.65)] transition-transform duration-300 group-hover:scale-[1.02] ${
+                isLongForm ? 'aspect-[2/3] h-[72%]' : 'aspect-square w-[74%] max-w-[240px]'
+              }`}
+            >
+              <img
+                src={item.imageUrl}
+                alt={item.title}
+                className="h-full w-full rounded-xl object-cover"
+                draggable={false}
+              />
+            </div>
+
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#FACC15] to-[#EAB308] text-[#07090F] shadow-[0_12px_32px_rgba(0,0,0,0.55)] transition-transform duration-200 group-hover:scale-105 group-active:scale-95">
+                <Play className="h-7 w-7 fill-current ml-0.5" />
+              </div>
+              <span className="rounded-full border border-white/15 bg-[#07090F]/75 px-3.5 py-1 text-xs font-medium text-white backdrop-blur-md">
+                Tap to load &amp; play
+              </span>
+            </div>
+          </button>
+        ) : isLongForm ? (
           <LongFormStage
             ref={stageRef}
             item={item}
@@ -239,7 +302,7 @@ export function ActiveView({
             qualityMode={qualityMode}
             loop={false}
             onEnded={() => setIsPlaying(false)}
-            onReady={(c) => setChoreo(c)}
+            onReady={handleStageReady}
             onTogglePlay={handleTogglePlay}
             className={
               isFullscreen
@@ -256,7 +319,7 @@ export function ActiveView({
             qualityMode={qualityMode}
             loop={false}
             onEnded={() => setIsPlaying(false)}
-            onReady={(c) => setChoreo(c)}
+            onReady={handleStageReady}
             onTogglePlay={handleTogglePlay}
             className={
               isFullscreen
