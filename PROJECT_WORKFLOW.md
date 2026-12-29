@@ -54,7 +54,8 @@ Every future video project is a standalone TypeScript file inside `src/projects/
    - Deleting a project later is simply removing its file from `src/projects/` and its line from `src/projects/index.ts`.
 
 ### Automatic Guarantee on Every New Project (No Reminder Needed)
-- Always **assign/rotate the template** (`everest`, `prism`, `swiss`, `neon`) unless the user explicitly specifies one.
+- **Rolling cleanup rule:** Whenever creating a **new batch** of projects, **delete all previous project `.ts` files inside `src/projects/` and their images inside `public/projects/`** first (and unregister them from `src/projects/index.ts`) to keep the app and repo lightweight.
+- Always **assign/rotate the best-fitting template** (`everest`, `prism`, `swiss`, `neon`) automatically unless the user specifies one — never give two similar subjects (e.g., two portraits of the same person) the same template.
 - Always **pick a fresh complementary studio backdrop** sampled directly from the image colors.
 - Always **generate a unique random `seed`** so scramble/solve order, spiral/flip arrangement, and spin directions are freshly varied every time.
 - Always **verify real SFX audio cues attach automatically** (`compileChoreography(templateId, seed).sfxCues.length > 0`) and keep the project's `duration` synced exactly to its compiled choreography.
@@ -86,17 +87,23 @@ Whenever the user asks for their **daily 5 Shorts images** (or "give me 5 images
 2. **MANDATORY suffix rule**: Every single Pinterest search query **must end with `square image`** (no exceptions).
 3. **5 different genres per day**: Never give 5 of the same type in one day. Rotate cleanly across 5 distinct high-recognition categories so the channel feed stays fresh and exciting.
 4. **Mosaic readability rule (15×15 front tiles on 5×5 cubes)**: Prefer subjects that are **instantly recognizable in under 0.5 seconds** — centered close-ups, bold contrasting colors, clean silhouettes, and minimal background clutter. Avoid wide crowded scenes or tiny unreadable text.
-5. **Trending & timely picks**: Whenever recommending a **movie cover art / character** or **seasonal image**, check what is actually trending/in-season right now (current box office hits, viral shows, or current holiday/season).
-6. **Avoid repeats**: Skip characters or images already used in `src/projects/`.
+5. **Trending & timely picks (NO generic fireworks!)**: Whenever recommending a **movie cover art / character** or **seasonal image**, check what is actually trending/in-season right now. **Never** write plain `"fireworks"` queries without a clear holiday/season label/theme — always name the specific celebration (e.g., `Happy New Year 2027 gold aesthetic square image` or `Merry Christmas tree cozy lights square image`) so Pinterest returns clear seasonal images with meaning/text.
+6. **Avoid repeats**: Skip characters or images already used recently.
+
+### Performance Insights (Updated Dec 29, 2026)
+- **Top breakout winners:** Country flags (**India Flag: 26k+**) and trending blockbuster posters (**Dune: Part Three: 22k+**) — include **1 flag** and **1 trending movie/pop-culture hit** frequently while continuing to rotate fresh genres.
+- **Strong baseline:** Christmas Market (4.3k), Dr. Doom (4k), Big Ben (4k), Statue of Liberty (1k+ same morning) with **50–70% stayed-to-watch** rates.
 
 ### High-Recognition Genre Pool (Rotate 5 Per Day)
 - **Trending Movie / TV / Anime Characters** — iconic close-up faces, masks, helmets (e.g., superheroes, anime leads, Pixar/DreamWorks characters)
 - **Trending Movie Posters / Cover Art** — current viral box office & streaming hits with bold central artwork
+- **Singers & Music Artists** — globally famous singers, rappers, and icons in bold high-contrast close-up portraits
+- **Famous Public Art & Classic Paintings** — iconic artworks recognized worldwide (e.g., *Mona Lisa*, *The Starry Night*, *The Great Wave*, *Girl with a Pearl Earring*, *The Scream*)
 - **Supercars & Iconic Vehicles** — dramatic front or 3/4 studio shots (sports cars, F1 cars, motorcycles, planes)
-- **Flags & National Symbols** — bold geometric colors (read ultra-sharp on Rubik's cube tiles)
+- **Flags & National Symbols** — bold geometric colors (read ultra-sharp on Rubik's cube tiles — proven breakout winner!)
 - **Famous Landmarks & Public Places** — Statue of Liberty, Grand Canyon, Eiffel Tower, Pyramids, Big Ben, Mount Fuji, Colosseum
 - **App Icons & Iconic Logos** — clean rounded icons & recognizable symbols (music, gaming, social, tech brands)
-- **Actors, Musicians & Public Figures** — crisp high-contrast close-up portraits of globally famous faces & athletes
+- **Actors & Public Figures** — crisp high-contrast close-up portraits of globally famous faces & athletes
 - **Video Game Characters & Icons** — bold stylized characters and emblems
 - **Sports Icons, Crests & Trophies** — iconic trophies, balls, jerseys, club badges
 - **Animals & Wildlife** — bold symmetrical close-up portraits (lion, tiger, panda, eagle, shark, butterfly)
@@ -105,5 +112,5 @@ Whenever the user asks for their **daily 5 Shorts images** (or "give me 5 images
 
 ### Example Daily Query Format
 - `1.` `<Genre>` — `<exact query ending in square image>`
-- Always pick **1–2 bold crowd-pullers** (trending movie/character or celebrity), **1 crisp geometric icon/flag/logo**, **1 world landmark or car/animal**, and **1 timely seasonal or wildcard visual**.
+- Always pick **1–2 bold crowd-pullers** (trending movie/character, singer, or celebrity), **1 crisp geometric icon/flag/logo**, **1 world landmark, classic art, or car/animal**, and **1 timely seasonal or wildcard visual**.
 
