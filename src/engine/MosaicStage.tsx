@@ -13,6 +13,15 @@ import {
   CUBIE_SPACING,
   type RubiksCubeInstance,
 } from './rubiksGeometry';
+import {
+  buildNeonPbrEnvironment,
+  buildNeonRubiksCube,
+  buildNeonStudioEnvironment,
+  buildNeonTrayBox,
+  createNeonSharedCubeResources,
+  setupNeonLightingRig,
+  type NeonSharedCubeResources,
+} from './neonStudio';
 import { applySolvePose, resetCubiesSolved } from './cubeMath';
 import { compileChoreography, type CompiledChoreography } from './choreographies';
 import type { CompiledAtlasChoreography } from './longFormChoreography';
@@ -262,9 +271,12 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     const choreography = compileChoreography(item.templateId, item.seed);
     choreoRef.current = choreography;
 
+    const isNeon = item.templateId === 'neon';
+
     const scene = new THREE.Scene();
     // Deep open void visible straight through the cut-out trapdoor hole in the studio floor
-    scene.background = new THREE.Color('#04060A');
+    // (Neon uses a solid seamless sweep matching its backdrop top color)
+    scene.background = new THREE.Color(isNeon ? item.backdrop.topHex : '#04060A');
 
     const width = container.clientWidth || 360;
     const height = container.clientHeight || 640;
@@ -281,7 +293,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.86;
+    renderer.toneMappingExposure = isNeon ? 1.0 : 0.86;
 
     const computePixelRatio = () => {
       if (forceFullQuality) return 1;
@@ -298,7 +310,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
 
     const allowShadows = forceFullQuality ? true : !isSoftwareGl && qualityMode === 'live-3d';
     renderer.shadowMap.enabled = allowShadows;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isNeon ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     rendererRef.current = renderer;
 
     container.innerHTML = '';
@@ -339,48 +351,59 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    // Environment reflection for rich glossy piano-lacquer tray & sticker highlights
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    scene.environmentIntensity = 0.48;
-    pmremGenerator.dispose();
+    // Environment reflection (Neon gets custom studio softbox PMREM; other templates keep RoomEnvironment unchanged)
+    let envTex: THREE.Texture;
+    let neonLightingRig: { dispose: () => void } | null = null;
+    if (isNeon) {
+      envTex = buildNeonPbrEnvironment(renderer);
+      scene.environment = envTex;
+      scene.environmentIntensity = 0.72;
+      neonLightingRig = setupNeonLightingRig(scene, allowShadows, isSoftwareGl);
+    } else {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+      scene.environmentIntensity = 0.48;
+      pmremGenerator.dispose();
 
-    // Calibrated overhead studio lighting (rich contrast, never blown out)
-    const hemi = new THREE.HemisphereLight('#E2E8F0', '#475569', 0.55);
-    scene.add(hemi);
+      // Calibrated overhead studio lighting (rich contrast, never blown out)
+      const hemi = new THREE.HemisphereLight('#E2E8F0', '#475569', 0.55);
+      scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFFBF2', 1.32);
-    keyLight.position.set(5.2, 9.8, 4.6);
-    keyLight.castShadow = allowShadows;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.radius = 4;
-    keyLight.shadow.camera.left = -7.0;
-    keyLight.shadow.camera.right = 7.0;
-    keyLight.shadow.camera.top = 7.0;
-    keyLight.shadow.camera.bottom = -7.0;
-    keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 28;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.025;
-    scene.add(keyLight);
+      const keyLight = new THREE.DirectionalLight('#FFFBF2', 1.32);
+      keyLight.position.set(5.2, 9.8, 4.6);
+      keyLight.castShadow = allowShadows;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.radius = 4;
+      keyLight.shadow.camera.left = -7.0;
+      keyLight.shadow.camera.right = 7.0;
+      keyLight.shadow.camera.top = 7.0;
+      keyLight.shadow.camera.bottom = -7.0;
+      keyLight.shadow.camera.near = 2;
+      keyLight.shadow.camera.far = 28;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.025;
+      scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#DCEBFF', 0.46);
-    rimLight.position.set(-4.5, 6.2, -5.0);
-    scene.add(rimLight);
+      const rimLight = new THREE.DirectionalLight('#DCEBFF', 0.46);
+      rimLight.position.set(-4.5, 6.2, -5.0);
+      scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight('#FFFFFF', 0.28);
-    fillLight.position.set(4.5, 4.0, 6.5);
-    scene.add(fillLight);
+      const fillLight = new THREE.DirectionalLight('#FFFFFF', 0.28);
+      fillLight.position.set(4.5, 4.0, 6.5);
+      scene.add(fillLight);
+    }
 
-    // Studio cyclorama backdrop & glossy mirror-reflective floor with real cutout hole
-    const studioEnv = buildStudioEnvironment(item.backdrop, {
-      reflectorSize: forceFullQuality ? 768 : isSoftwareGl ? 384 : 512,
-    });
+    // Studio cyclorama backdrop (Neon gets seamless matte-satin sweep + soft AO; others keep original glossy mirror sweep)
+    const studioEnv = isNeon
+      ? buildNeonStudioEnvironment(item.backdrop)
+      : buildStudioEnvironment(item.backdrop, {
+          reflectorSize: forceFullQuality ? 768 : isSoftwareGl ? 384 : 512,
+        });
     scene.add(studioEnv.group);
 
-    // Full-black tray with subtle satin gloss seated flush at y = 0
-    const tray = buildTrayBox(allowShadows);
+    // Tray box seated flush at y = 0 (Neon gets dark satin molded charcoal + interior AO)
+    const tray = isNeon ? buildNeonTrayBox(allowShadows) : buildTrayBox(allowShadows);
     // Rotate Prism's tray 90° so the LEFT and RIGHT trapdoor flaps swing downward
     if (item.templateId === 'prism') {
       tray.group.rotation.y = Math.PI / 2;
@@ -391,7 +414,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     const mosaicGroup = new THREE.Group();
     scene.add(mosaicGroup);
 
-    const shared = createSharedCubeResources();
+    const shared = isNeon ? createNeonSharedCubeResources() : createSharedCubeResources();
     const cubes: RubiksCubeInstance[] = [];
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
@@ -475,15 +498,25 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
 
         for (let row = 0; row < 5; row++) {
           for (let col = 0; col < 5; col++) {
-            const cube = buildRubiksCube(
-              shared,
-              row,
-              col,
-              baseCanvas,
-              maxAniso,
-              allowShadows,
-              item.seed
-            );
+            const cube = isNeon
+              ? buildNeonRubiksCube(
+                  shared as NeonSharedCubeResources,
+                  row,
+                  col,
+                  baseCanvas,
+                  maxAniso,
+                  allowShadows,
+                  item.seed
+                )
+              : buildRubiksCube(
+                  shared,
+                  row,
+                  col,
+                  baseCanvas,
+                  maxAniso,
+                  allowShadows,
+                  item.seed
+                );
             mosaicGroup.add(cube.group);
             cubes.push(cube);
           }
@@ -584,6 +617,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
       shared.dispose();
       tray.dispose();
       studioEnv.dispose();
+      neonLightingRig?.dispose();
       envTex.dispose();
       renderer.dispose();
       controlsRef.current = null;

@@ -1,0 +1,1069 @@
+import * as THREE from 'three';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type { StudioBackdrop } from '../types/studio';
+import {
+  CUBIE_SIZE,
+  CUBIE_SPACING,
+  TRAY_FLOOR_THICKNESS,
+  TRAY_INNER_RADIUS,
+  TRAY_INNER_SPAN,
+  TRAY_OUTER_RADIUS,
+  TRAY_OUTER_SPAN,
+  TRAY_WALL_HEIGHT,
+  TRAY_WALL_THICKNESS,
+  createStickerGeometry,
+  createTopStickerTexture,
+  type RubiksCubeInstance,
+  type SharedCubeResources,
+  type TrayBoxInstance,
+} from './rubiksGeometry';
+import { createSeededRng } from './seededRandom';
+
+/**
+ * Isolated photorealistic 3D product-studio rendering pipeline for the NEON template ONLY.
+ *
+ * Strictly preserves:
+ * - All physical dimensions & proportions from rubiksGeometry.ts
+ * - Exact cube & tray placement, UVs, and color randomization seed
+ * - Deterministic rendering & headless Chromium / SwiftShader compatibility
+ *
+ * Upgrades (exclusively when item.templateId === 'neon'):
+ * - Custom studio softbox PMREM environment (broad overhead silk + key + cool fill + bevel rims)
+ * - Calibrated 3-point photographic lighting rig with real soft cast shadows (PCFShadowMap / VSM)
+ * - Seamless matte-satin curved studio cyclorama with directional key-pool gradient & fine anti-band grain
+ * - Grounded multi-layer ambient occlusion contact shadow beneath the tray + subtle interior floor AO
+ * - Semi-gloss molded ABS plastic stickers & dark satin charcoal body with subtle micro-roughness maps
+ * - ZERO harsh mirror reflector stripe, ZERO crushed blacks, ZERO blown highlights or chrome gloss
+ */
+
+const NEON_COLORS = {
+  red: '#C92D1D',
+  orange: '#DF6420',
+  yellow: '#E8CA1C',
+  green: '#1D9449',
+  blue: '#1E68C6',
+  white: '#E6E9ED',
+  // Dark satin charcoal ABS (avoids crushed pitch black so rounded bevels catch crisp softbox light)
+  plastic: '#23272F',
+  trayWall: '#262B34',
+  trayFloor: '#1B1F27',
+} as const;
+
+const SIDE_COLOR_KEYS: Array<keyof SharedCubeResources['sideMats']> = [
+  'red',
+  'white',
+  'yellow',
+  'blue',
+  'green',
+];
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const num = parseInt(full, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function rgbClamp(v: number): number {
+  return Math.max(0, Math.min(255, Math.round(v)));
+}
+
+function mixHex(a: string, b: string, t: number): string {
+  const [r1, g1, b1] = hexToRgb(a);
+  const [r2, g2, b2] = hexToRgb(b);
+  return `rgb(${rgbClamp(r1 + (r2 - r1) * t)}, ${rgbClamp(g1 + (g2 - g1) * t)}, ${rgbClamp(
+    b1 + (b2 - b1) * t
+  )})`;
+}
+
+function shiftLuminance(hex: string, delta: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  const factor = delta >= 0 ? delta : -delta;
+  const target = delta >= 0 ? 255 : 0;
+  return `rgb(${rgbClamp(r + (target - r) * factor)}, ${rgbClamp(g + (target - g) * factor)}, ${rgbClamp(
+    b + (target - b) * factor
+  )})`;
+}
+
+/**
+ * Generates a subtle seeded linear micro-grain roughness map so molded ABS plastic & satin
+ * cyclorama surfaces break up mathematically flat CG reflections into tactile realism.
+ */
+function createMicroRoughnessTexture(
+  baseValue: number,
+  variance: number,
+  size = 256,
+  seed = 4201,
+  repeat = 1
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const rng = createSeededRng(seed);
+
+  // Soft two-octave value noise approximated by fine grain + mild 2x2 texel patches
+  const coarseSize = Math.max(16, size >> 2);
+  const coarse = new Float32Array(coarseSize * coarseSize);
+  for (let i = 0; i < coarse.length; i++) {
+    coarse[i] = rng() - 0.5;
+  }
+
+  for (let y = 0; y < size; y++) {
+    const cy = Math.floor((y / size) * coarseSize);
+    for (let x = 0; x < size; x++) {
+      const cx = Math.floor((x / size) * coarseSize);
+      const patch = coarse[cy * coarseSize + cx];
+      const fine = rng() - 0.5;
+      const v = Math.max(0.04, Math.min(0.99, baseValue + (patch * 0.58 + fine * 0.42) * variance));
+      const byte = rgbClamp(v * 255);
+      const idx = (y * size + x) * 4;
+      img.data[idx] = byte;
+      img.data[idx + 1] = byte;
+      img.data[idx + 2] = byte;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a fine procedural subtle-bump map for satin injection-molded polymer & matte sweep.
+ */
+function createMicroBumpTexture(size = 256, seed = 8123, repeat = 1): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const rng = createSeededRng(seed);
+
+  for (let i = 0; i < size * size; i++) {
+    const byte = rgbClamp(128 + (rng() - 0.5) * 42);
+    const idx = i * 4;
+    img.data[idx] = byte;
+    img.data[idx + 1] = byte;
+    img.data[idx + 2] = byte;
+    img.data[idx + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Procedural softbox studio PMREM environment tailored for product photography.
+ * Creates wide, smooth, creamy softbox reflections across rounded ABS bevels and satin stickers
+ * (no harsh ceiling grid lines or artificial neon box seams like generic RoomEnvironment).
+ */
+export function buildNeonPbrEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color('#232730');
+
+  const disposableGeos: THREE.BufferGeometry[] = [];
+  const disposableMats: THREE.Material[] = [];
+
+  const addPanel = (
+    w: number,
+    h: number,
+    pos: [number, number, number],
+    lookAt: [number, number, number],
+    color: string,
+    intensity: number
+  ) => {
+    const geo = new THREE.PlaneGeometry(w, h);
+    const col = new THREE.Color(color).multiplyScalar(intensity);
+    const mat = new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.lookAt(lookAt[0], lookAt[1], lookAt[2]);
+    envScene.add(mesh);
+    disposableGeos.push(geo);
+    disposableMats.push(mat);
+  };
+
+  // Large curved overhead diffuser dome tint (even ambient skylight bounce)
+  const domeGeo = new THREE.SphereGeometry(28, 32, 20);
+  const domeMat = new THREE.MeshBasicMaterial({ color: '#3A3F4B', side: THREE.BackSide });
+  envScene.add(new THREE.Mesh(domeGeo, domeMat));
+  disposableGeos.push(domeGeo);
+  disposableMats.push(domeMat);
+
+  // Neutral dark-mid studio floor bounce so undersides stay grounded, not blown white
+  addPanel(46, 46, [0, -10, 0], [0, 0, 0], '#262930', 0.85);
+
+  // Broad overhead scrim / silk (gives creamy continuous reflection across top mosaic bevels)
+  addPanel(20, 14, [-1.5, 16, 2.5], [0, 0, 0], '#FFFDF8', 2.1);
+
+  // Primary warm softbox key (right-front 45° matching directional key light)
+  addPanel(14, 10, [13, 9, 10], [0, 0, 0], '#FFF6E8', 2.8);
+
+  // Secondary soft cool fill softbox (left side keeping shadows luminous & colored)
+  addPanel(16, 11, [-15, 7, 8], [0, 0, 0], '#DCE9FF', 1.35);
+
+  // Rear left rim strip (crisp subtle edge catch separating dark satin tray/cubies from sweep)
+  addPanel(14, 3.2, [-9, 7.5, -13], [0, 0, 0], '#EBF3FF', 2.4);
+
+  // Rear right subtle hair/edge strip (balanced bevel sculpting on back-right corners)
+  addPanel(12, 2.8, [10, 6.8, -13], [0, 0, 0], '#FFF4E4', 1.65);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envRT = pmrem.fromScene(envScene, 0.055);
+  const envTex = envRT.texture;
+
+  disposableGeos.forEach((g) => g.dispose());
+  disposableMats.forEach((m) => m.dispose());
+  pmrem.dispose();
+
+  return envTex;
+}
+
+/**
+ * Generates a high-resolution studio cyclorama texture with:
+ * - Soft directional overhead key-light pool matching the 45° right-front softbox
+ * - Gentle natural edge vignette/falloff across the curved sweep (no flat solid wall)
+ * - Fine seeded anti-banding grain so gradients remain silky clean after H.264 compression
+ */
+function createNeonCycloramaTexture(backdrop: StudioBackdrop): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const baseTop = backdrop.topHex;
+  const baseBot = backdrop.bottomHex;
+  const midBlend = mixHex(baseTop, baseBot, 0.56);
+
+  // 1) Silky vertical studio sweep gradient across the visible frustum (canvasY ~0.48..0.90)
+  const vGrad = ctx.createLinearGradient(0, 0, 0, h);
+  vGrad.addColorStop(0.0, shiftLuminance(baseTop, -0.18));
+  vGrad.addColorStop(0.45, shiftLuminance(baseTop, -0.05));
+  vGrad.addColorStop(0.62, midBlend);
+  vGrad.addColorStop(0.78, shiftLuminance(baseBot, 0.05));
+  vGrad.addColorStop(1.0, shiftLuminance(baseBot, -0.04));
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 2) Calibrated overhead key-side softbox pool mapped straight into camera view
+  //    Visible frustum spans x=[0.41..0.59], canvasY=[0.55..0.84]; key sits front-right [6.6, 9.2, 4.4]
+  const keyPool = ctx.createRadialGradient(w * 0.59, h * 0.67, w * 0.02, w * 0.56, h * 0.69, w * 0.24);
+  keyPool.addColorStop(0.0, 'rgba(255, 252, 246, 0.30)');
+  keyPool.addColorStop(0.46, 'rgba(255, 250, 240, 0.14)');
+  keyPool.addColorStop(0.84, 'rgba(255, 250, 240, 0.03)');
+  keyPool.addColorStop(1.0, 'rgba(255, 250, 240, 0.0)');
+  ctx.fillStyle = keyPool;
+  ctx.fillRect(0, 0, w, h);
+
+  // 3) Subtle studio falloff around the outer edges of the visible frame (airy on white sweeps, rich on dark sweeps)
+  const edgeShade = ctx.createRadialGradient(w * 0.52, h * 0.71, w * 0.11, w * 0.50, h * 0.69, w * 0.30);
+  edgeShade.addColorStop(0.0, 'rgba(0, 0, 0, 0.0)');
+  edgeShade.addColorStop(0.62, 'rgba(0, 0, 0, 0.03)');
+  edgeShade.addColorStop(1.0, 'rgba(0, 0, 0, 0.11)');
+  ctx.fillStyle = edgeShade;
+  ctx.fillRect(0, 0, w, h);
+
+  // 4) Whisper-fine anti-banding dither (prevents 8-bit MP4 gradient banding with zero visible grain)
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const data = imgData.data;
+  const rng = createSeededRng(13379);
+  for (let i = 0; i < data.length; i += 4) {
+    const d = (rng() - 0.5) * 1.6;
+    data[i] = rgbClamp(data[i] + d);
+    data[i + 1] = rgbClamp(data[i + 1] + d);
+    data[i + 2] = rgbClamp(data[i + 2] + d);
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a soft multi-layered rounded-square contact ambient-occlusion & key-biased
+ * soft shadow decal right beneath the tray footprint. Guarantees physically convincing
+ * floor grounding even under SwiftShader software rendering.
+ */
+function createTrayContactShadowTexture(size = 512): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  const drawRoundedRect = (cx: number, cy: number, rw: number, rh: number, r: number) => {
+    const x0 = cx - rw / 2;
+    const y0 = cy - rh / 2;
+    ctx.beginPath();
+    ctx.moveTo(x0 + r, y0);
+    ctx.lineTo(x0 + rw - r, y0);
+    ctx.quadraticCurveTo(x0 + rw, y0, x0 + rw, y0 + r);
+    ctx.lineTo(x0 + rw, y0 + rh - r);
+    ctx.quadraticCurveTo(x0 + rw, y0 + rh, x0 + rw - r, y0 + rh);
+    ctx.lineTo(x0 + r, y0 + rh);
+    ctx.quadraticCurveTo(x0, y0 + rh, x0, y0 + rh - r);
+    ctx.lineTo(x0, y0 + r);
+    ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+    ctx.closePath();
+  };
+
+  const c = size / 2;
+
+  // 1) Broad soft area-light penumbra shifted left/back (opposite right-front key light at [6.6, 9.2, 4.4])
+  ctx.save();
+  ctx.filter = 'blur(38px)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.20)';
+  drawRoundedRect(c - size * 0.068, c - size * 0.044, size * 0.585, size * 0.575, size * 0.06);
+  ctx.fill();
+  ctx.restore();
+
+  // 2) Medium soft bounce occlusion apron around the tray perimeter
+  ctx.save();
+  ctx.filter = 'blur(18px)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  drawRoundedRect(c - size * 0.024, c - size * 0.016, size * 0.562, size * 0.558, size * 0.04);
+  ctx.fill();
+  ctx.restore();
+
+  // 3) Tight grounded contact crease right along the tray base edges
+  ctx.save();
+  ctx.filter = 'blur(5px)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.50)';
+  drawRoundedRect(c, c, size * 0.546, size * 0.546, size * 0.026);
+  ctx.fill();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Soft dark inner-wall crease AO texture for each half-flap so the center seam stays invisible. */
+function createTrayInnerHalfAoTexture(side: 'front' | 'back', size = 256): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, size, size);
+
+  // Outer Z wall only (never darken the interior z=0 meeting edge!)
+  if (side === 'back') {
+    const gradTop = ctx.createLinearGradient(0, 0, 0, size * 0.4);
+    gradTop.addColorStop(0, 'rgba(0,0,0,0.48)');
+    gradTop.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gradTop;
+    ctx.fillRect(0, 0, size, size * 0.4);
+  } else {
+    const gradBot = ctx.createLinearGradient(0, size, 0, size * 0.6);
+    gradBot.addColorStop(0, 'rgba(0,0,0,0.42)');
+    gradBot.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gradBot;
+    ctx.fillRect(0, size * 0.6, size, size * 0.4);
+  }
+
+  // Side walls (left slightly deeper away from the right-front key light)
+  const gradLeft = ctx.createLinearGradient(0, 0, size * 0.2, 0);
+  gradLeft.addColorStop(0, 'rgba(0,0,0,0.52)');
+  gradLeft.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradLeft;
+  ctx.fillRect(0, 0, size * 0.2, size);
+
+  const gradRight = ctx.createLinearGradient(size, 0, size * 0.8, 0);
+  gradRight.addColorStop(0, 'rgba(0,0,0,0.34)');
+  gradRight.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradRight;
+  ctx.fillRect(size * 0.8, 0, size * 0.2, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Single continuous seamless curved studio cyclorama geometry (no floor hole cutout needed
+ * because Neon's tray never opens its trapdoor) with wide gentle cove radius.
+ */
+function createSeamlessCycloramaGeometry(): THREE.BufferGeometry {
+  const halfWidth = 18;
+  const floorFrontZ = 14;
+  const curveStartZ = -6.5;
+  const curveRadius = 11.0;
+  const curveSegs = 36;
+  const wallTopY = 26;
+
+  const profile: Array<[number, number]> = [[0, floorFrontZ], [0, curveStartZ]];
+  const centerY = curveRadius;
+  const centerZ = curveStartZ;
+  for (let i = 1; i <= curveSegs; i++) {
+    const a = (i / curveSegs) * (Math.PI / 2);
+    const y = centerY - Math.cos(a) * curveRadius;
+    const z = centerZ - Math.sin(a) * curveRadius;
+    profile.push([y, z]);
+  }
+  const wallZ = centerZ - curveRadius;
+  const wallSegs = 10;
+  for (let i = 1; i <= wallSegs; i++) {
+    const t = i / wallSegs;
+    profile.push([centerY + (wallTopY - centerY) * t, wallZ]);
+  }
+
+  const arc: number[] = [0];
+  let totalLen = 0;
+  for (let i = 1; i < profile.length; i++) {
+    totalLen += Math.hypot(profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]);
+    arc.push(totalLen);
+  }
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const xSegs = 24;
+
+  for (let i = 0; i < profile.length; i++) {
+    const [y, z] = profile[i];
+    const v = 1 - arc[i] / totalLen;
+    for (let j = 0; j <= xSegs; j++) {
+      const u = j / xSegs;
+      const x = -halfWidth + u * halfWidth * 2;
+      positions.push(x, y, z);
+      uvs.push(u, v);
+    }
+  }
+
+  const stride = xSegs + 1;
+  for (let i = 0; i < profile.length - 1; i++) {
+    for (let j = 0; j < xSegs; j++) {
+      const a = i * stride + j;
+      const b = a + 1;
+      const c = (i + 1) * stride + j;
+      const d = c + 1;
+      indices.push(a, b, d);
+      indices.push(a, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export interface NeonStudioEnvironmentInstance {
+  group: THREE.Group;
+  floorMesh: THREE.Mesh;
+  /** No-op compatibility hook for MosaicStage (Neon replaces mirror stripe with matte-satin sweep + soft AO) */
+  setReflectionStrength: (strength: number) => void;
+  updateBackdrop: (b: StudioBackdrop) => void;
+  dispose: () => void;
+}
+
+/**
+ * Builds the photorealistic matte-to-satin curved studio cyclorama for Neon with:
+ * - Zero mirror floor glare
+ * - Real directional shadow reception
+ * - Soft grounded ambient-occlusion contact shadow decal under the tray
+ */
+export function buildNeonStudioEnvironment(backdrop: StudioBackdrop): NeonStudioEnvironmentInstance {
+  const group = new THREE.Group();
+  let bgTex = createNeonCycloramaTexture(backdrop);
+
+  const cycGeo = createSeamlessCycloramaGeometry();
+  const cycMat = new THREE.MeshStandardMaterial({
+    map: bgTex,
+    // Velvety matte-to-satin studio sweep with zero stretched bump noise and zero mirror glare
+    roughness: 0.84,
+    metalness: 0.0,
+    envMapIntensity: 0.32,
+    side: THREE.FrontSide,
+  });
+
+  const floorMesh = new THREE.Mesh(cycGeo, cycMat);
+  floorMesh.receiveShadow = true;
+  floorMesh.castShadow = false;
+  group.add(floorMesh);
+
+  // Soft multi-layer rounded-box ambient occlusion + penumbra contact shadow grounding the tray
+  const contactTex = createTrayContactShadowTexture(512);
+  const contactSize = TRAY_OUTER_SPAN * 1.92;
+  const contactGeo = new THREE.PlaneGeometry(contactSize, contactSize);
+  const contactMat = new THREE.MeshBasicMaterial({
+    map: contactTex,
+    transparent: true,
+    opacity: 0.86,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const contactMesh = new THREE.Mesh(contactGeo, contactMat);
+  contactMesh.rotation.x = -Math.PI / 2;
+  contactMesh.position.set(0, 0.0018, 0);
+  contactMesh.renderOrder = 1;
+  group.add(contactMesh);
+
+  const updateBackdrop = (next: StudioBackdrop) => {
+    const oldTex = bgTex;
+    bgTex = createNeonCycloramaTexture(next);
+    cycMat.map = bgTex;
+    cycMat.needsUpdate = true;
+    oldTex.dispose();
+  };
+
+  return {
+    group,
+    floorMesh,
+    setReflectionStrength: () => {
+      // Intentionally no harsh mirror reflector stripe on Neon's matte-satin studio sweep.
+    },
+    updateBackdrop,
+    dispose: () => {
+      bgTex.dispose();
+      cycGeo.dispose();
+      cycMat.dispose();
+      contactTex.dispose();
+      contactGeo.dispose();
+      contactMat.dispose();
+    },
+  };
+}
+
+export interface NeonLightingRig {
+  lights: THREE.Light[];
+  dispose: () => void;
+}
+
+/**
+ * Photographic 3-point + studio softbox lighting rig for Neon ONLY.
+ * - Large warm Key directional light at ~45° casting silky soft shadows
+ * - Luminous cool sky / neutral floor HemisphereLight for realistic shadow fill
+ * - Subtle cool rear Rim directional light separating dark satin charcoal bevels from sweep
+ * - Soft opposite Fill light eliminating crushed shadows
+ * - Optional real GPU RectAreaLight softboxes (skipped cleanly on SwiftShader / software WebGL)
+ */
+export function setupNeonLightingRig(
+  scene: THREE.Scene,
+  allowShadows: boolean,
+  isSoftwareGl: boolean
+): NeonLightingRig {
+  const lights: THREE.Light[] = [];
+
+  // Gentle ambient bounce (sky slightly cool, floor neutral-warm to prevent crushed undersides)
+  const hemi = new THREE.HemisphereLight('#F2F6FF', '#6B707B', 0.78);
+  scene.add(hemi);
+  lights.push(hemi);
+
+  // Primary warm softbox Key light ~45° front-right casting soft studio shadows left & back
+  const keyLight = new THREE.DirectionalLight('#FFF6E8', 1.62);
+  keyLight.position.set(6.6, 9.2, 4.4);
+  keyLight.castShadow = allowShadows;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.radius = 7.0;
+  keyLight.shadow.blurSamples = 16;
+  keyLight.shadow.camera.left = -6.8;
+  keyLight.shadow.camera.right = 6.8;
+  keyLight.shadow.camera.top = 6.8;
+  keyLight.shadow.camera.bottom = -6.8;
+  keyLight.shadow.camera.near = 2.0;
+  keyLight.shadow.camera.far = 26;
+  keyLight.shadow.bias = -0.00025;
+  keyLight.shadow.normalBias = 0.022;
+  keyLight.shadow.intensity = 0.56;
+  scene.add(keyLight);
+  lights.push(keyLight);
+
+  // Subtle cool rear-left Rim light carving out beveled black edges & separating tray silhouette
+  const rimLight = new THREE.DirectionalLight('#E0EEFF', 0.78);
+  rimLight.position.set(-5.8, 6.8, -6.2);
+  scene.add(rimLight);
+  lights.push(rimLight);
+
+  // Soft low-ratio opposite Fill light so left cube faces stay dimensional and richly shaded
+  const fillLight = new THREE.DirectionalLight('#F4F7FC', 0.44);
+  fillLight.position.set(-6.4, 4.8, 5.8);
+  scene.add(fillLight);
+  lights.push(fillLight);
+
+  // Delicate low front bounce card so the dark charcoal front tray wall shows subtle molded form
+  const frontBounce = new THREE.DirectionalLight('#F5F7FC', 0.36);
+  frontBounce.position.set(0.6, 2.2, 10.5);
+  scene.add(frontBounce);
+  lights.push(frontBounce);
+
+  // GPU-only studio softboxes for creamy physical specular highlight bands on rounded ABS bevels
+  if (!isSoftwareGl) {
+    RectAreaLightUniformsLib.init();
+
+    const keySoftbox = new THREE.RectAreaLight('#FFF7EB', 2.4, 6.5, 4.8);
+    keySoftbox.position.set(5.5, 6.2, 5.8);
+    keySoftbox.lookAt(0, 0.7, 0);
+    scene.add(keySoftbox);
+    lights.push(keySoftbox);
+
+    const rimSoftbox = new THREE.RectAreaLight('#E6F0FF', 1.8, 7.5, 2.2);
+    rimSoftbox.position.set(-3.2, 4.8, -6.0);
+    rimSoftbox.lookAt(0, 0.6, 0);
+    scene.add(rimSoftbox);
+    lights.push(rimSoftbox);
+  }
+
+  return {
+    lights,
+    dispose: () => {
+      lights.forEach((l) => scene.remove(l));
+    },
+  };
+}
+
+/**
+ * Exact same smooth watertight rounded-square tray geometry proportions as rubiksGeometry.ts,
+ * with UV coordinates added along the wall & floor so subtle micro-roughness textures map evenly.
+ */
+function createNeonTrayWallGeometry(): THREE.BufferGeometry {
+  const hi = TRAY_INNER_SPAN / 2;
+  const ri = TRAY_INNER_RADIUS;
+  const w = TRAY_WALL_THICKNESS;
+  const ro = TRAY_OUTER_RADIUS;
+  const h = TRAY_WALL_HEIGHT;
+  const c = hi - ri;
+
+  const rimHalfW = w / 2;
+  const rimCenterD = ri + rimHalfW;
+  const rimH = 0.046;
+  const wallStraightTop = h - rimH;
+
+  const cornerSegs = 16;
+  const corners: Array<[number, number, number]> = [
+    [c, c, 0],
+    [-c, c, Math.PI * 0.5],
+    [-c, -c, Math.PI],
+    [c, -c, Math.PI * 1.5],
+  ];
+
+  const ring: Array<{ cx: number; cz: number; nx: number; nz: number }> = [];
+  for (let k = 0; k < 4; k++) {
+    const [cx, cz, startA] = corners[k];
+    for (let s = 0; s <= cornerSegs; s++) {
+      const a = startA + (s / cornerSegs) * (Math.PI * 0.5);
+      ring.push({ cx, cz, nx: Math.cos(a), nz: Math.sin(a) });
+    }
+  }
+  ring.push({ ...ring[0] });
+
+  type ProfilePt = { d: number; y: number; nr: number; ny: number; v: number };
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const pushQuadStrip = (pts: ProfilePt[]) => {
+    const baseVert = positions.length / 3;
+    const cols = pts.length;
+    const rows = ring.length;
+
+    for (let r = 0; r < rows; r++) {
+      const { cx, cz, nx, nz } = ring[r];
+      const u = (r / (rows - 1)) * 4;
+      for (let p = 0; p < cols; p++) {
+        const pt = pts[p];
+        positions.push(cx + nx * pt.d, pt.y, cz + nz * pt.d);
+        normals.push(nx * pt.nr, pt.ny, nz * pt.nr);
+        uvs.push(u, pt.v);
+      }
+    }
+
+    for (let r = 0; r < rows - 1; r++) {
+      for (let p = 0; p < cols - 1; p++) {
+        const a = baseVert + r * cols + p;
+        const b = baseVert + (r + 1) * cols + p;
+        const cIdx = baseVert + r * cols + (p + 1);
+        const dIdx = baseVert + (r + 1) * cols + (p + 1);
+        indices.push(a, cIdx, b);
+        indices.push(b, cIdx, dIdx);
+      }
+    }
+  };
+
+  pushQuadStrip([
+    { d: ri, y: 0, nr: 0, ny: -1, v: 0 },
+    { d: ro, y: 0, nr: 0, ny: -1, v: 0.1 },
+  ]);
+
+  const rimSegs = 18;
+  const profile: ProfilePt[] = [{ d: ro, y: 0, nr: 1, ny: 0, v: 0 }];
+  for (let s = 0; s <= rimSegs; s++) {
+    const phi = (s / rimSegs) * Math.PI;
+    const cosP = Math.cos(phi);
+    const sinP = Math.sin(phi);
+    const d = rimCenterD + rimHalfW * cosP;
+    const y = wallStraightTop + rimH * sinP;
+    const nrx = cosP / rimHalfW;
+    const nry = sinP / rimH;
+    const nLen = Math.hypot(nrx, nry) || 1;
+    profile.push({ d, y, nr: nrx / nLen, ny: nry / nLen, v: 0.35 + (s / rimSegs) * 0.3 });
+  }
+  profile.push({ d: ri, y: 0, nr: -1, ny: 0, v: 1 });
+
+  pushQuadStrip(profile);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+/**
+ * Dark satin molded-charcoal tray box for Neon with subtle micro-roughness texture
+ * and soft interior wall-to-floor ambient occlusion gradient.
+ */
+export function buildNeonTrayBox(castShadow = true): TrayBoxInstance {
+  const group = new THREE.Group();
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
+
+  const trayRoughTex = createMicroRoughnessTexture(0.56, 0.14, 256, 5113, 3);
+  const trayBumpTex = createMicroBumpTexture(256, 5199, 4);
+  const frontAoTex = createTrayInnerHalfAoTexture('front', 256);
+  const backAoTex = createTrayInnerHalfAoTexture('back', 256);
+  textures.push(trayRoughTex, trayBumpTex, frontAoTex, backAoTex);
+
+  const wallMat = new THREE.MeshPhysicalMaterial({
+    color: NEON_COLORS.trayWall,
+    roughness: 0.84, // Multiplied by trayRoughTex (~0.47 effective satin ABS)
+    roughnessMap: trayRoughTex,
+    bumpMap: trayBumpTex,
+    bumpScale: 0.0011,
+    metalness: 0.03,
+    clearcoat: 0.2,
+    clearcoatRoughness: 0.34,
+    envMapIntensity: 1.08,
+  });
+  const frontFloorMat = new THREE.MeshPhysicalMaterial({
+    color: NEON_COLORS.trayFloor,
+    map: frontAoTex,
+    roughness: 0.9,
+    roughnessMap: trayRoughTex,
+    metalness: 0.02,
+    clearcoat: 0.1,
+    clearcoatRoughness: 0.44,
+    envMapIntensity: 0.65,
+  });
+  const backFloorMat = new THREE.MeshPhysicalMaterial({
+    color: NEON_COLORS.trayFloor,
+    map: backAoTex,
+    roughness: 0.9,
+    roughnessMap: trayRoughTex,
+    metalness: 0.02,
+    clearcoat: 0.1,
+    clearcoatRoughness: 0.44,
+    envMapIntensity: 0.65,
+  });
+  materials.push(wallMat, frontFloorMat, backFloorMat);
+
+  const halfInner = TRAY_INNER_SPAN / 2;
+
+  const frameGeo = createNeonTrayWallGeometry();
+  geometries.push(frameGeo);
+  const frameMesh = new THREE.Mesh(frameGeo, wallMat);
+  frameMesh.castShadow = castShadow;
+  frameMesh.receiveShadow = true;
+  group.add(frameMesh);
+
+  // Kept solid and flush at the exact same floor height as rubiksGeometry.ts
+  const flapDepth = TRAY_INNER_SPAN / 2 + 0.005;
+  const flapGeo = new THREE.BoxGeometry(TRAY_INNER_SPAN + 0.01, TRAY_FLOOR_THICKNESS, flapDepth);
+  geometries.push(flapGeo);
+  const flapY = TRAY_FLOOR_THICKNESS / 2;
+
+  const frontFlapPivot = new THREE.Group();
+  frontFlapPivot.position.set(0, flapY, halfInner);
+  const frontFlap = new THREE.Mesh(flapGeo, frontFloorMat);
+  frontFlap.position.set(0, 0, -flapDepth / 2);
+  frontFlap.receiveShadow = true;
+  frontFlapPivot.add(frontFlap);
+  group.add(frontFlapPivot);
+
+  const backFlapPivot = new THREE.Group();
+  backFlapPivot.position.set(0, flapY, -halfInner);
+  const backFlap = new THREE.Mesh(flapGeo, backFloorMat);
+  backFlap.position.set(0, 0, flapDepth / 2);
+  backFlap.receiveShadow = true;
+  backFlapPivot.add(backFlap);
+  group.add(backFlapPivot);
+
+  const setTrapdoorOpen = (amount: number) => {
+    const a = Math.max(0, Math.min(1, amount));
+    const maxAngle = Math.PI * 0.48;
+    frontFlapPivot.rotation.x = -a * maxAngle;
+    backFlapPivot.rotation.x = a * maxAngle;
+  };
+
+  return {
+    group,
+    frontFlapPivot,
+    backFlapPivot,
+    setTrapdoorOpen,
+    dispose: () => {
+      geometries.forEach((g) => g.dispose());
+      materials.forEach((m) => m.dispose());
+      textures.forEach((t) => t.dispose());
+    },
+  };
+}
+
+export interface NeonSharedCubeResources extends SharedCubeResources {
+  stickerRoughTex: THREE.CanvasTexture;
+  stickerBumpTex: THREE.CanvasTexture;
+}
+
+/**
+ * Photorealistic semi-gloss molded ABS plastic shared resources for Neon cubes:
+ * - Same exact dimensions & proportions as rubiksGeometry.ts
+ * - Slightly refined rounded cubie bevel segments for silky specular roll-off
+ * - Dark satin charcoal ABS body (shows soft bevel highlights, crisp seam separation, zero crushed black)
+ * - Refined satin-gloss colored side stickers (controlled highlights, accurate pigment, zero wet chrome)
+ */
+export function createNeonSharedCubeResources(): NeonSharedCubeResources {
+  const cubieGeo = new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 4, 0.028);
+  const stickerGeo = createStickerGeometry(CUBIE_SIZE * 0.855, 0.04, 0.0008, {
+    depth: 0.0003,
+    bevelSegments: 3,
+    bevelSize: 0.0042,
+    bevelThickness: 0.00035,
+    curveSegments: 8,
+  });
+  const topStickerGeo = createStickerGeometry(CUBIE_SIZE * 0.848, 0.042, 0.011, {
+    depth: 0.0065,
+    bevelSegments: 5,
+    bevelSize: 0.01,
+    bevelThickness: 0.0062,
+    curveSegments: 10,
+  });
+
+  const bodyRoughTex = createMicroRoughnessTexture(0.55, 0.14, 256, 7201, 2);
+  const bodyBumpTex = createMicroBumpTexture(256, 7211, 3);
+  const stickerRoughTex = createMicroRoughnessTexture(0.42, 0.12, 256, 9403, 1);
+  const stickerBumpTex = createMicroBumpTexture(256, 9419, 1);
+
+  // Dark satin charcoal ABS speedcube frame
+  const plasticMat = new THREE.MeshPhysicalMaterial({
+    color: NEON_COLORS.plastic,
+    roughness: 0.88, // x bodyRoughTex (~0.48 effective roughness)
+    roughnessMap: bodyRoughTex,
+    bumpMap: bodyBumpTex,
+    bumpScale: 0.00095,
+    metalness: 0.02,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.34,
+    envMapIntensity: 1.08,
+  });
+
+  // Semi-gloss injection-molded polymer side stickers
+  const makeStickerMat = (hex: string) =>
+    new THREE.MeshPhysicalMaterial({
+      color: hex,
+      roughness: 0.9, // x stickerRoughTex (~0.38 effective satin-gloss)
+      roughnessMap: stickerRoughTex,
+      bumpMap: stickerBumpTex,
+      bumpScale: 0.00075,
+      metalness: 0.0,
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.34,
+      envMapIntensity: 0.78,
+    });
+
+  const sideMats = {
+    red: makeStickerMat(NEON_COLORS.red),
+    orange: makeStickerMat(NEON_COLORS.orange),
+    yellow: makeStickerMat(NEON_COLORS.yellow),
+    green: makeStickerMat(NEON_COLORS.green),
+    blue: makeStickerMat(NEON_COLORS.blue),
+    white: makeStickerMat(NEON_COLORS.white),
+  };
+
+  return {
+    cubieGeo,
+    stickerGeo,
+    topStickerGeo,
+    plasticMat,
+    sideMats,
+    stickerRoughTex,
+    stickerBumpTex,
+    dispose: () => {
+      cubieGeo.dispose();
+      stickerGeo.dispose();
+      topStickerGeo.dispose();
+      plasticMat.dispose();
+      bodyRoughTex.dispose();
+      bodyBumpTex.dispose();
+      stickerRoughTex.dispose();
+      stickerBumpTex.dispose();
+      Object.values(sideMats).forEach((m) => m.dispose());
+    },
+  };
+}
+
+/**
+ * Builds one 3x3x3 Neon Rubik's Cube with identical slot placement, dimensions, and
+ * seeded face permutation as buildRubiksCube(), using Neon's satin photographic materials.
+ */
+export function buildNeonRubiksCube(
+  shared: NeonSharedCubeResources,
+  cubeRow: number,
+  cubeCol: number,
+  baseCanvas: HTMLCanvasElement,
+  maxAnisotropy: number,
+  castShadow: boolean,
+  colorSeed = 1337
+): RubiksCubeInstance {
+  const group = new THREE.Group();
+  const cubies: THREE.Group[] = [];
+  const localMaterials: THREE.Material[] = [];
+  const localTextures: THREE.Texture[] = [];
+
+  const rng = createSeededRng(
+    ((colorSeed >>> 0) ^ Math.imul(cubeRow + 11, 73856093) ^ Math.imul(cubeCol + 23, 19349663)) >>> 0
+  );
+  const shuffled = [...SIDE_COLOR_KEYS];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const faceColors = {
+    bottom: shuffled[0],
+    front: shuffled[1],
+    back: shuffled[2],
+    right: shuffled[3],
+    left: shuffled[4],
+  };
+
+  const stickerOffset = CUBIE_SIZE / 2 - 0.0005;
+  const sideStickerOffset = CUBIE_SIZE / 2 - 0.0001;
+
+  for (let x = -1; x <= 1; x++) {
+    for (let y = -1; y <= 1; y++) {
+      for (let z = -1; z <= 1; z++) {
+        const cubieGroup = new THREE.Group();
+        cubieGroup.position.set(x * CUBIE_SPACING, y * CUBIE_SPACING, z * CUBIE_SPACING);
+
+        const body = new THREE.Mesh(shared.cubieGeo, shared.plasticMat);
+        body.castShadow = castShadow;
+        body.receiveShadow = true;
+        cubieGroup.add(body);
+
+        if (y === 1) {
+          const tileRow = cubeRow * 3 + (z + 1);
+          const tileCol = cubeCol * 3 + (x + 1);
+          const tex = createTopStickerTexture(
+            new Image(),
+            tileRow,
+            tileCol,
+            maxAnisotropy,
+            baseCanvas
+          );
+          const mat = new THREE.MeshPhysicalMaterial({
+            map: tex,
+            roughness: 0.88, // x stickerRoughTex (~0.37 satin photo tile finish)
+            roughnessMap: shared.stickerRoughTex,
+            bumpMap: shared.stickerBumpTex,
+            bumpScale: 0.0006,
+            metalness: 0.0,
+            clearcoat: 0.2,
+            clearcoatRoughness: 0.34,
+            envMapIntensity: 0.62,
+          });
+          localTextures.push(tex);
+          localMaterials.push(mat);
+
+          const tile = new THREE.Mesh(shared.topStickerGeo, mat);
+          tile.position.set(0, stickerOffset, 0);
+          tile.castShadow = false;
+          tile.receiveShadow = true;
+          cubieGroup.add(tile);
+        }
+
+        if (y === -1) {
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.bottom]);
+          tile.position.set(0, -sideStickerOffset, 0);
+          tile.rotation.x = Math.PI;
+          cubieGroup.add(tile);
+        }
+        if (z === 1) {
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.front]);
+          tile.position.set(0, 0, sideStickerOffset);
+          tile.rotation.x = Math.PI / 2;
+          tile.receiveShadow = true;
+          cubieGroup.add(tile);
+        }
+        if (z === -1) {
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.back]);
+          tile.position.set(0, 0, -sideStickerOffset);
+          tile.rotation.x = -Math.PI / 2;
+          tile.receiveShadow = true;
+          cubieGroup.add(tile);
+        }
+        if (x === 1) {
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.right]);
+          tile.position.set(sideStickerOffset, 0, 0);
+          tile.rotation.z = -Math.PI / 2;
+          tile.receiveShadow = true;
+          cubieGroup.add(tile);
+        }
+        if (x === -1) {
+          const tile = new THREE.Mesh(shared.stickerGeo, shared.sideMats[faceColors.left]);
+          tile.position.set(-sideStickerOffset, 0, 0);
+          tile.rotation.z = Math.PI / 2;
+          tile.receiveShadow = true;
+          cubieGroup.add(tile);
+        }
+
+        group.add(cubieGroup);
+        cubies.push(cubieGroup);
+      }
+    }
+  }
+
+  return {
+    group,
+    cubies,
+    dispose: () => {
+      localMaterials.forEach((m) => m.dispose());
+      localTextures.forEach((t) => t.dispose());
+    },
+  };
+}
