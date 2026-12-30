@@ -5,11 +5,16 @@ import {
   CUBIE_SIZE,
   CUBIE_SPACING,
   CUBE_SIZE,
-  SPEEDCUBE_COLORS,
-  createSharedCubeResources,
   createStickerGeometry,
   type SharedCubeResources,
 } from './rubiksGeometry';
+import {
+  STUDIO_ABS_COLORS,
+  createMicroBumpTexture,
+  createMicroRoughnessTexture,
+  createNeonSharedCubeResources,
+  type NeonSharedCubeResources,
+} from './neonStudio';
 import { createSeededRng } from './seededRandom';
 import {
   LF_BACKPLATE_THICKNESS,
@@ -107,6 +112,57 @@ export function buildAtlasPbrEnvironment(renderer: THREE.WebGLRenderer): THREE.T
   pmrem.dispose();
   disposables.forEach((d) => d.dispose());
   return envTex;
+}
+
+export interface AtlasLightingRig {
+  lights: THREE.Light[];
+  dispose: () => void;
+}
+
+/**
+ * Calibrated 3-point photographic softbox directional lighting rig for Atlas.
+ * Preserves the pure #000000 sky void and deep dark-red infinite floor while sculpting
+ * beveled Rubik's stickers, dark satin charcoal easel edges, and the anodized metallic stand
+ * with the same dimensional polish as Neon, Everest, Prism, and Swiss.
+ */
+export function setupAtlasLightingRig(scene: THREE.Scene): AtlasLightingRig {
+  const lights: THREE.Light[] = [];
+
+  // Controlled subtle cool-sky / deep-crimson bounce (prevents milky grey lift on dark armor & floor)
+  const hemi = new THREE.HemisphereLight('#D8E4F8', '#2A0B0B', 0.22);
+  scene.add(hemi);
+  lights.push(hemi);
+
+  // Soft warm front-right key light carving crisp beveled sticker facets without washing blacks
+  const keyLight = new THREE.DirectionalLight('#FFF5E4', 0.95);
+  keyLight.position.set(16, 20, 14);
+  scene.add(keyLight);
+  lights.push(keyLight);
+
+  // Cool rear-left edge rim light separating metallic stand & easel edges from the pure black void
+  const rimLight = new THREE.DirectionalLight('#DCEBFF', 0.52);
+  rimLight.position.set(-16, 15, -18);
+  scene.add(rimLight);
+  lights.push(rimLight);
+
+  // Gentle opposite fill preserving dimensional shadow contrast on vertical tiles
+  const fillLight = new THREE.DirectionalLight('#EEF4FF', 0.16);
+  fillLight.position.set(-16, 10, 12);
+  scene.add(fillLight);
+  lights.push(fillLight);
+
+  // Delicate low front bounce card revealing the easel bottom ledge & stand hooks
+  const frontBounce = new THREE.DirectionalLight('#F2F6FC', 0.1);
+  frontBounce.position.set(2, 3.5, 22);
+  scene.add(frontBounce);
+  lights.push(frontBounce);
+
+  return {
+    lights,
+    dispose: () => {
+      lights.forEach((l) => scene.remove(l));
+    },
+  };
 }
 
 /**
@@ -231,16 +287,18 @@ export function buildLaptopRiserStand(
 
   const brushedAlumMat = new THREE.MeshPhysicalMaterial({
     color: '#3E0606',
-    metalness: 0.9,
-    roughness: 0.24,
-    clearcoat: 0.58,
-    clearcoatRoughness: 0.18,
-    reflectivity: 0.88,
+    metalness: 0.88,
+    roughness: 0.28,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.26,
+    envMapIntensity: 0.78,
+    reflectivity: 0.8,
   });
   const chromePinMat = new THREE.MeshStandardMaterial({
     color: '#6E2B2B',
-    metalness: 0.94,
-    roughness: 0.18,
+    metalness: 0.92,
+    roughness: 0.22,
+    envMapIntensity: 0.78,
   });
   const rubberMat = new THREE.MeshStandardMaterial({
     color: '#1A1D22',
@@ -453,13 +511,19 @@ export interface EaselBoardRig {
 export function buildAtlasEaselBoard(): EaselBoardRig {
   const group = new THREE.Group();
 
+  const easelRoughTex = createMicroRoughnessTexture(0.56, 0.14, 256, 6113, 3);
+  const easelBumpTex = createMicroBumpTexture(256, 6199, 4);
+
   const matteBlackMat = new THREE.MeshPhysicalMaterial({
-    color: SPEEDCUBE_COLORS.tray,
-    roughness: 0.28,
-    metalness: 0.14,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.26,
-    reflectivity: 0.62,
+    color: '#191D24', // Rich deep dark satin charcoal ABS matching Shorts tray under vertical lighting
+    roughness: 0.9, // Multiplied by easelRoughTex (~0.50 effective satin charcoal ABS)
+    roughnessMap: easelRoughTex,
+    bumpMap: easelBumpTex,
+    bumpScale: 0.0011,
+    metalness: 0.03,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.36,
+    envMapIntensity: 0.45,
   });
 
   const spineAlumMat = new THREE.MeshStandardMaterial({
@@ -506,6 +570,8 @@ export function buildAtlasEaselBoard(): EaselBoardRig {
       ledgeGeo.dispose();
       lipGeo.dispose();
       railGeo.dispose();
+      easelRoughTex.dispose();
+      easelBumpTex.dispose();
       matteBlackMat.dispose();
       spineAlumMat.dispose();
     },
@@ -569,11 +635,11 @@ export function buildAtlasStudioEnvironment(
 
   const floorMat = new THREE.MeshPhysicalMaterial({
     color: initialBackdrop.bottomHex,
-    roughness: 0.22,
-    metalness: 0.07,
-    clearcoat: 0.56,
-    clearcoatRoughness: 0.22,
-    reflectivity: 0.72,
+    roughness: 0.86,
+    metalness: 0.0,
+    clearcoat: 0.0,
+    envMapIntensity: 0.18,
+    reflectivity: 0.25,
   });
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
   floorMesh.position.y = -0.004;
@@ -661,7 +727,7 @@ function getAtlasCubeFaceColors(
  * solves straight back into those exact matching solid faces!
  */
 export function buildFrontHeroCubeRig(
-  shared: SharedCubeResources,
+  shared: NeonSharedCubeResources,
   atlasTex: THREE.CanvasTexture,
   seed: number
 ): FrontCubeRig {
@@ -679,11 +745,14 @@ export function buildFrontHeroCubeRig(
 
   const frontMat = new THREE.MeshPhysicalMaterial({
     map: atlasTex,
-    roughness: 0.14,
-    metalness: 0.02,
-    clearcoat: 0.82,
-    clearcoatRoughness: 0.11,
-    reflectivity: 0.78,
+    roughness: 0.84, // x stickerRoughTex (~0.35 rich satin photo tile finish)
+    roughnessMap: shared.stickerRoughTex,
+    bumpMap: shared.stickerBumpTex,
+    bumpScale: 0.0006,
+    metalness: 0.0,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.32,
+    envMapIntensity: 0.32,
   });
 
   // Front sticker geometry facing +Z (rotate top +Y geometry by +90° around X)
@@ -816,23 +885,29 @@ export function buildAtlasMosaicRig(
   maxAnisotropy: number,
   seed: number
 ): AtlasMosaicRig {
-  const shared = createSharedCubeResources();
+  const shared = createNeonSharedCubeResources();
   const group = new THREE.Group();
   const cubes: THREE.Group[] = [];
   const disposableGeos: THREE.BufferGeometry[] = [];
 
   const atlasTex = new THREE.CanvasTexture(portraitCanvas);
   atlasTex.colorSpace = THREE.SRGBColorSpace;
-  atlasTex.anisotropy = Math.min(8, maxAnisotropy);
+  atlasTex.anisotropy = Math.min(16, maxAnisotropy);
+  atlasTex.minFilter = THREE.LinearMipmapLinearFilter;
+  atlasTex.magFilter = THREE.LinearFilter;
+  atlasTex.generateMipmaps = true;
   atlasTex.needsUpdate = true;
 
   const frontMat = new THREE.MeshPhysicalMaterial({
     map: atlasTex,
-    roughness: 0.14,
-    metalness: 0.02,
-    clearcoat: 0.82,
-    clearcoatRoughness: 0.11,
-    reflectivity: 0.78,
+    roughness: 0.84, // x stickerRoughTex (~0.35 rich satin photo tile finish)
+    roughnessMap: shared.stickerRoughTex,
+    bumpMap: shared.stickerBumpTex,
+    bumpScale: 0.0006,
+    metalness: 0.0,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.32,
+    envMapIntensity: 0.32,
   });
 
   // Exact full-size cube body with crisp micro-bevel so stacked rows seal dead-flush with zero peeking gap!
@@ -876,21 +951,24 @@ export function buildAtlasMosaicRig(
   ];
 
   const sideColorHex: Record<keyof SharedCubeResources['sideMats'], THREE.Color> = {
-    red: new THREE.Color(SPEEDCUBE_COLORS.red),
-    orange: new THREE.Color(SPEEDCUBE_COLORS.orange),
-    yellow: new THREE.Color(SPEEDCUBE_COLORS.yellow),
-    green: new THREE.Color(SPEEDCUBE_COLORS.green),
-    blue: new THREE.Color(SPEEDCUBE_COLORS.blue),
-    white: new THREE.Color(SPEEDCUBE_COLORS.white),
+    red: new THREE.Color(STUDIO_ABS_COLORS.red),
+    orange: new THREE.Color(STUDIO_ABS_COLORS.orange),
+    yellow: new THREE.Color(STUDIO_ABS_COLORS.yellow),
+    green: new THREE.Color(STUDIO_ABS_COLORS.green),
+    blue: new THREE.Color(STUDIO_ABS_COLORS.blue),
+    white: new THREE.Color(STUDIO_ABS_COLORS.white),
   };
 
   const vertexColorSideMat = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
-    roughness: 0.28,
-    metalness: 0.02,
-    clearcoat: 0.36,
-    clearcoatRoughness: 0.24,
-    reflectivity: 0.55,
+    roughness: 0.9, // x stickerRoughTex (~0.38 semi-gloss molded ABS matching Shorts)
+    roughnessMap: shared.stickerRoughTex,
+    bumpMap: shared.stickerBumpTex,
+    bumpScale: 0.00075,
+    metalness: 0.0,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.34,
+    envMapIntensity: 0.56,
   });
 
   // Template non-indexed side quad vertices for merging 45 side stickers into 1 single draw call per cube!

@@ -37,7 +37,7 @@ import { createSeededRng } from './seededRandom';
  * - ZERO harsh mirror reflector stripe, ZERO crushed blacks, ZERO blown highlights or chrome gloss
  */
 
-const NEON_COLORS = {
+export const STUDIO_ABS_COLORS = {
   red: '#C92D1D',
   orange: '#DF6420',
   yellow: '#E8CA1C',
@@ -49,6 +49,8 @@ const NEON_COLORS = {
   trayWall: '#262B34',
   trayFloor: '#1B1F27',
 } as const;
+
+const NEON_COLORS = STUDIO_ABS_COLORS;
 
 const SIDE_COLOR_KEYS: Array<keyof SharedCubeResources['sideMats']> = [
   'red',
@@ -96,7 +98,7 @@ function shiftLuminance(hex: string, delta: number): string {
  * Generates a subtle seeded linear micro-grain roughness map so molded ABS plastic & satin
  * cyclorama surfaces break up mathematically flat CG reflections into tactile realism.
  */
-function createMicroRoughnessTexture(
+export function createMicroRoughnessTexture(
   baseValue: number,
   variance: number,
   size = 256,
@@ -146,7 +148,7 @@ function createMicroRoughnessTexture(
 /**
  * Generates a fine procedural subtle-bump map for satin injection-molded polymer & matte sweep.
  */
-function createMicroBumpTexture(size = 256, seed = 8123, repeat = 1): THREE.CanvasTexture {
+export function createMicroBumpTexture(size = 256, seed = 8123, repeat = 1): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -481,32 +483,192 @@ function createSeamlessCycloramaGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+/**
+ * Curved studio cyclorama geometry WITH an exact rectangular trapdoor cutout hole
+ * underneath the tray interior (used by Prism & Studio Asset Inspector so opening
+ * the trapdoor reveals the deep open void straight through the floor).
+ */
+function createCutoutCycloramaGeometry(): THREE.BufferGeometry {
+  const halfWidth = 24;
+  const floorFrontZ = 18;
+  const curveStartZ = -7.0;
+  const curveRadius = 11.5;
+  const curveSegs = 36;
+  const wallTopY = 30;
+  const holeHalf = TRAY_INNER_SPAN / 2 + 0.015;
+
+  const coveProfile: Array<[number, number]> = [[0, curveStartZ]];
+  const centerY = curveRadius;
+  const centerZ = curveStartZ;
+  for (let i = 1; i <= curveSegs; i++) {
+    const a = (i / curveSegs) * (Math.PI / 2);
+    coveProfile.push([centerY - Math.cos(a) * curveRadius, centerZ - Math.sin(a) * curveRadius]);
+  }
+  const wallZ = centerZ - curveRadius;
+  const wallSegs = 10;
+  for (let i = 1; i <= wallSegs; i++) {
+    const t = i / wallSegs;
+    coveProfile.push([centerY + (wallTopY - centerY) * t, wallZ]);
+  }
+
+  const floorLen = floorFrontZ - curveStartZ;
+  const coveArc: number[] = [floorLen];
+  let totalLen = floorLen;
+  for (let i = 1; i < coveProfile.length; i++) {
+    totalLen += Math.hypot(
+      coveProfile[i][0] - coveProfile[i - 1][0],
+      coveProfile[i][1] - coveProfile[i - 1][1]
+    );
+    coveArc.push(totalLen);
+  }
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const uvVAtZ = (z: number) => 1 - (floorFrontZ - z) / totalLen;
+
+  const pushFloorQuad = (x0: number, x1: number, zFront: number, zBack: number) => {
+    const base = positions.length / 3;
+    const u0 = (x0 + halfWidth) / (halfWidth * 2);
+    const u1 = (x1 + halfWidth) / (halfWidth * 2);
+    const vF = uvVAtZ(zFront);
+    const vB = uvVAtZ(zBack);
+    positions.push(x0, 0, zFront, x1, 0, zFront, x0, 0, zBack, x1, 0, zBack);
+    uvs.push(u0, vF, u1, vF, u0, vB, u1, vB);
+    indices.push(base, base + 1, base + 3);
+    indices.push(base, base + 3, base + 2);
+  };
+
+  // 4-piece flat floor framing the exact open cutout underneath the tray interior
+  pushFloorQuad(-halfWidth, halfWidth, floorFrontZ, holeHalf);
+  pushFloorQuad(-halfWidth, halfWidth, -holeHalf, curveStartZ);
+  pushFloorQuad(-halfWidth, -holeHalf, holeHalf, -holeHalf);
+  pushFloorQuad(holeHalf, halfWidth, holeHalf, -holeHalf);
+
+  const coveBase = positions.length / 3;
+  const xSegs = 24;
+  for (let i = 0; i < coveProfile.length; i++) {
+    const [y, z] = coveProfile[i];
+    const v = 1 - coveArc[i] / totalLen;
+    for (let j = 0; j <= xSegs; j++) {
+      const u = j / xSegs;
+      positions.push(-halfWidth + u * halfWidth * 2, y, z);
+      uvs.push(u, v);
+    }
+  }
+  const stride = xSegs + 1;
+  for (let i = 0; i < coveProfile.length - 1; i++) {
+    for (let j = 0; j < xSegs; j++) {
+      const a = coveBase + i * stride + j;
+      const b = a + 1;
+      const c = coveBase + (i + 1) * stride + j;
+      const d = c + 1;
+      indices.push(a, b, d);
+      indices.push(a, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Ring-masked contact shadow decal for cutout trapdoor floors (open center pit stays cleanly transparent). */
+function createCutoutTrayContactShadowTexture(size = 512): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  const drawRoundedRect = (cx: number, cy: number, rw: number, rh: number, r: number) => {
+    const x0 = cx - rw / 2;
+    const y0 = cy - rh / 2;
+    ctx.beginPath();
+    ctx.moveTo(x0 + r, y0);
+    ctx.lineTo(x0 + rw - r, y0);
+    ctx.quadraticCurveTo(x0 + rw, y0, x0 + rw, y0 + r);
+    ctx.lineTo(x0 + rw, y0 + rh - r);
+    ctx.quadraticCurveTo(x0 + rw, y0 + rh, x0 + rw - r, y0 + rh);
+    ctx.lineTo(x0 + r, y0 + rh);
+    ctx.quadraticCurveTo(x0, y0 + rh, x0, y0 + rh - r);
+    ctx.lineTo(x0, y0 + r);
+    ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+    ctx.closePath();
+  };
+
+  const c = size / 2;
+  ctx.save();
+  ctx.filter = 'blur(36px)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+  drawRoundedRect(c - size * 0.068, c - size * 0.044, size * 0.585, size * 0.575, size * 0.06);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.filter = 'blur(16px)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  drawRoundedRect(c - size * 0.024, c - size * 0.016, size * 0.562, size * 0.558, size * 0.04);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.filter = 'blur(5px)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+  drawRoundedRect(c, c, size * 0.546, size * 0.546, size * 0.026);
+  ctx.fill();
+  ctx.restore();
+
+  // Punch exact transparent hole matching the tray interior void cutout
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  const innerHoleFrac = (TRAY_INNER_SPAN / (TRAY_OUTER_SPAN * 1.92)) * 1.005;
+  const hw = size * innerHoleFrac;
+  ctx.fillRect(c - hw / 2, c - hw / 2, hw, hw);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export interface NeonStudioEnvironmentInstance {
   group: THREE.Group;
   floorMesh: THREE.Mesh;
-  /** No-op compatibility hook for MosaicStage (Neon replaces mirror stripe with matte-satin sweep + soft AO) */
   setReflectionStrength: (strength: number) => void;
+  setTrapdoorFade: (amount: number) => void;
   updateBackdrop: (b: StudioBackdrop) => void;
   dispose: () => void;
 }
 
 /**
- * Builds the photorealistic matte-to-satin curved studio cyclorama for Neon with:
- * - Zero mirror floor glare
- * - Real directional shadow reception
+ * Builds the photorealistic matte-to-satin curved studio cyclorama shared across ALL Shorts templates:
+ * - Zero harsh mirror floor stripe
+ * - Real directional soft shadow reception
  * - Soft grounded ambient-occlusion contact shadow decal under the tray
+ * - Optional exact rectangular cutout floor (`withTrapdoorCutout: true`) for Prism & Studio Inspector
  */
-export function buildNeonStudioEnvironment(backdrop: StudioBackdrop): NeonStudioEnvironmentInstance {
+export function buildNeonStudioEnvironment(
+  backdrop: StudioBackdrop,
+  options?: { withTrapdoorCutout?: boolean }
+): NeonStudioEnvironmentInstance {
+  const withCutout = Boolean(options?.withTrapdoorCutout);
   const group = new THREE.Group();
   let bgTex = createNeonCycloramaTexture(backdrop);
 
-  const cycGeo = createSeamlessCycloramaGeometry();
+  const cycGeo = withCutout
+    ? createCutoutCycloramaGeometry()
+    : createSeamlessCycloramaGeometry();
   const cycMat = new THREE.MeshStandardMaterial({
     map: bgTex,
-    // Velvety matte-to-satin studio sweep with zero stretched bump noise and zero mirror glare
-    roughness: 0.84,
-    metalness: 0.0,
-    envMapIntensity: 0.32,
+    // Velvety matte-to-satin on light/colored sweeps; refined low-sheen satin on dark reflective studio
+    roughness: backdrop.reflectiveFloor ? 0.52 : 0.84,
+    metalness: backdrop.reflectiveFloor ? 0.04 : 0.0,
+    envMapIntensity: backdrop.reflectiveFloor ? 0.62 : 0.32,
     side: THREE.FrontSide,
   });
 
@@ -516,13 +678,15 @@ export function buildNeonStudioEnvironment(backdrop: StudioBackdrop): NeonStudio
   group.add(floorMesh);
 
   // Soft multi-layer rounded-box ambient occlusion + penumbra contact shadow grounding the tray
-  const contactTex = createTrayContactShadowTexture(512);
+  const contactTex = withCutout
+    ? createCutoutTrayContactShadowTexture(512)
+    : createTrayContactShadowTexture(512);
   const contactSize = TRAY_OUTER_SPAN * 1.92;
   const contactGeo = new THREE.PlaneGeometry(contactSize, contactSize);
   const contactMat = new THREE.MeshBasicMaterial({
     map: contactTex,
     transparent: true,
-    opacity: 0.86,
+    opacity: backdrop.reflectiveFloor ? 0.92 : 0.86,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -534,11 +698,23 @@ export function buildNeonStudioEnvironment(backdrop: StudioBackdrop): NeonStudio
   contactMesh.renderOrder = 1;
   group.add(contactMesh);
 
+  let baseContactOpacity = contactMat.opacity;
+
+  const setTrapdoorFade = (amount: number) => {
+    const a = Math.max(0, Math.min(1, amount));
+    contactMat.opacity = baseContactOpacity * (1 - a * 0.45);
+  };
+
   const updateBackdrop = (next: StudioBackdrop) => {
     const oldTex = bgTex;
     bgTex = createNeonCycloramaTexture(next);
     cycMat.map = bgTex;
+    cycMat.roughness = next.reflectiveFloor ? 0.52 : 0.84;
+    cycMat.metalness = next.reflectiveFloor ? 0.04 : 0.0;
+    cycMat.envMapIntensity = next.reflectiveFloor ? 0.62 : 0.32;
     cycMat.needsUpdate = true;
+    baseContactOpacity = next.reflectiveFloor ? 0.92 : 0.86;
+    contactMat.opacity = baseContactOpacity;
     oldTex.dispose();
   };
 
@@ -546,8 +722,9 @@ export function buildNeonStudioEnvironment(backdrop: StudioBackdrop): NeonStudio
     group,
     floorMesh,
     setReflectionStrength: () => {
-      // Intentionally no harsh mirror reflector stripe on Neon's matte-satin studio sweep.
+      // Intentionally no harsh mirror reflector stripe on the matte-satin studio sweep.
     },
+    setTrapdoorFade,
     updateBackdrop,
     dispose: () => {
       bgTex.dispose();
@@ -949,7 +1126,8 @@ export function buildNeonRubiksCube(
   baseCanvas: HTMLCanvasElement,
   maxAnisotropy: number,
   castShadow: boolean,
-  colorSeed = 1337
+  colorSeed = 1337,
+  tilePx = 128
 ): RubiksCubeInstance {
   const group = new THREE.Group();
   const cubies: THREE.Group[] = [];
@@ -994,7 +1172,8 @@ export function buildNeonRubiksCube(
             tileRow,
             tileCol,
             maxAnisotropy,
-            baseCanvas
+            baseCanvas,
+            tilePx
           );
           const mat = new THREE.MeshPhysicalMaterial({
             map: tex,

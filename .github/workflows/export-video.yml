@@ -16,14 +16,23 @@ on:
           - "60"
           - "30"
       resolution:
-        description: "Output resolution (1080p = 1080x1920, 720p = 720x1280, 360p = 360x640)"
+        description: "Output resolution (4K = native 2160x3840 / 3840x2160, 1080p = 1080x1920 / 1920x1080)"
         required: true
         default: "1080p"
         type: choice
         options:
           - "1080p"
+          - "4K"
           - "720p"
           - "360p"
+      motion_blur:
+        description: "180-degree shutter motion blur (smoother fast spins, slower export)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 jobs:
   export:
@@ -63,7 +72,8 @@ jobs:
           node export.mjs \
             --project="${{ inputs.project_id }}" \
             --fps="${{ inputs.fps }}" \
-            --resolution="${{ inputs.resolution }}"
+            --resolution="${{ inputs.resolution }}" \
+            --motion-blur="${{ inputs.motion_blur }}"
 
       - name: Upload MP4 artifact
         uses: actions/upload-artifact@v7

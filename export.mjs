@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// Parse CLI args: --project="<id>" --fps="60" --resolution="1080p" (also supports legacy --scale="1")
+// Parse CLI args: --project="<id>" --fps="60" --resolution="1080p" --motion-blur="false" (also supports legacy --scale="1")
 function getArg(name, fallback = '') {
   const prefix = `--${name}=`;
   const hit = process.argv.find((a) => a.startsWith(prefix));
@@ -15,21 +15,26 @@ function getArg(name, fallback = '') {
 }
 
 const PORTRAIT_PRESETS = {
-  '1080p': { width: 1080, height: 1920, label: '1080p' },
-  '720p': { width: 720, height: 1280, label: '720p' },
-  '360p': { width: 360, height: 640, label: '360p' },
+  '4k': { width: 2160, height: 3840, label: '4K', dpr: 2 },
+  '1080p': { width: 1080, height: 1920, label: '1080p', dpr: 1 },
+  '720p': { width: 720, height: 1280, label: '720p', dpr: 1 },
+  '360p': { width: 360, height: 640, label: '360p', dpr: 1 },
 };
 
 const LANDSCAPE_PRESETS = {
-  '1080p': { width: 1920, height: 1080, label: '1080p' },
-  '720p': { width: 1280, height: 720, label: '720p' },
-  '360p': { width: 640, height: 360, label: '360p' },
+  '4k': { width: 3840, height: 2160, label: '4K', dpr: 2 },
+  '1080p': { width: 1920, height: 1080, label: '1080p', dpr: 1 },
+  '720p': { width: 1280, height: 720, label: '720p', dpr: 1 },
+  '360p': { width: 640, height: 360, label: '360p', dpr: 1 },
 };
 
 const projectId = getArg('project');
 const fps = Math.max(15, Math.min(60, Number(getArg('fps', '60')) || 60));
 const resolutionArg = getArg('resolution').toLowerCase();
 const legacyScale = getArg('scale');
+const motionBlurArg = getArg('motion-blur', 'false').toLowerCase();
+const motionBlur = motionBlurArg === 'true' || motionBlurArg === '1' || motionBlurArg === 'yes';
+const captureDpr = resolutionArg === '4k' ? 2 : 1;
 
 if (!projectId) {
   console.error('Error: --project="<project_id>" is required.');
@@ -124,7 +129,7 @@ async function run() {
   try {
     const context = await browser.newContext({
       viewport: { width: 1080, height: 1920 },
-      deviceScaleFactor: 1,
+      deviceScaleFactor: captureDpr,
     });
     const page = await context.newPage();
 
@@ -187,30 +192,112 @@ async function run() {
     }
 
     const totalFrames = Math.ceil(meta.duration * fps);
-    console.log(`[export] Rendering "${projectId}": ${totalFrames} frames @ ${fps} FPS (${stageWidth}x${stageHeight})`);
+    const nativePixelW = meta.width * captureDpr;
+    const nativePixelH = meta.height * captureDpr;
+    console.log(
+      `[export] Rendering "${projectId}": ${totalFrames} frames @ ${fps} FPS (${stageWidth}x${stageHeight}, dpr=${captureDpr}, motionBlur=${motionBlur})`
+    );
+
+    if (motionBlur) {
+      // Prepare persistent offscreen accumulation canvas matching exact native backing resolution
+      await page.evaluate(() => {
+        const src = document.querySelector('canvas');
+        if (!src) throw new Error('WebGL canvas not found for motion blur accumulation.');
+        const acc = document.createElement('canvas');
+        acc.width = src.width;
+        acc.height = src.height;
+        const scratch = document.createElement('canvas');
+        scratch.width = src.width;
+        scratch.height = src.height;
+        window.__MB_STATE__ = {
+          acc,
+          accCtx: acc.getContext('2d', { willReadFrequently: true }),
+          scratch,
+          scratchCtx: scratch.getContext('2d', { willReadFrequently: true }),
+          sum: new Float32Array(src.width * src.height * 3),
+        };
+      });
+    }
 
     const startMs = Date.now();
     // Capture deterministic PNG frames synced with WebGL completion + compositor frame
     for (let i = 0; i < totalFrames; i++) {
       const t = i / fps;
-      await page.evaluate(
-        (sec) =>
-          new Promise((resolve) => {
-            window.__STUDIO_EXPORT__.setTime(sec);
-            const canvas = document.querySelector('canvas');
-            const gl = canvas?.getContext('webgl2') || canvas?.getContext('webgl');
-            if (gl && typeof gl.finish === 'function') gl.finish();
-            requestAnimationFrame(() => resolve());
-          }),
-        t
-      );
-
       const framePath = path.join(tmpDir, `frame_${String(i).padStart(5, '0')}.png`);
-      await page.screenshot({
-        path: framePath,
-        animations: 'disabled',
-        clip: { x: 0, y: 0, width: meta.width, height: meta.height },
-      });
+
+      if (motionBlur) {
+        const dataUrl = await page.evaluate(
+          ({ sec, outFps, duration }) =>
+            new Promise((resolve) => {
+              const samples = 5;
+              // 180-degree shutter centered on current frame time (spans 50% of one frame interval)
+              const halfShutter = 0.25 / outFps;
+              const src = document.querySelector('canvas');
+              const gl = src?.getContext('webgl2') || src?.getContext('webgl');
+              const st = window.__MB_STATE__;
+              if (st.acc.width !== src.width || st.acc.height !== src.height) {
+                st.acc.width = src.width;
+                st.acc.height = src.height;
+                st.scratch.width = src.width;
+                st.scratch.height = src.height;
+                st.sum = new Float32Array(src.width * src.height * 3);
+              }
+              const w = src.width;
+              const h = src.height;
+              const sum = st.sum;
+              sum.fill(0);
+
+              const renderOne = (sampleIdx) => {
+                const frac = samples > 1 ? sampleIdx / (samples - 1) : 0.5;
+                const sampleT = Math.max(0, Math.min(duration, sec + (frac - 0.5) * 2 * halfShutter));
+                window.__STUDIO_EXPORT__.setTime(sampleT);
+                if (gl && typeof gl.finish === 'function') gl.finish();
+                st.scratchCtx.drawImage(src, 0, 0, w, h);
+                const imgData = st.scratchCtx.getImageData(0, 0, w, h).data;
+                const pixelCount = w * h;
+                for (let p = 0; p < pixelCount; p++) {
+                  const s4 = p * 4;
+                  const s3 = p * 3;
+                  sum[s3] += imgData[s4];
+                  sum[s3 + 1] += imgData[s4 + 1];
+                  sum[s3 + 2] += imgData[s4 + 2];
+                }
+                if (sampleIdx + 1 < samples) {
+                  renderOne(sampleIdx + 1);
+                } else {
+                  const out = st.accCtx.createImageData(w, h);
+                  const d = out.data;
+                  const inv = 1 / samples;
+                  for (let p = 0; p < pixelCount; p++) {
+                    const s4 = p * 4;
+                    const s3 = p * 3;
+                    d[s4] = Math.min(255, Math.round(sum[s3] * inv));
+                    d[s4 + 1] = Math.min(255, Math.round(sum[s3 + 1] * inv));
+                    d[s4 + 2] = Math.min(255, Math.round(sum[s3 + 2] * inv));
+                    d[s4 + 3] = 255;
+                  }
+                  st.accCtx.putImageData(out, 0, 0);
+                  resolve(st.acc.toDataURL('image/png'));
+                }
+              };
+              renderOne(0);
+            }),
+          { sec: t, outFps: fps, duration: meta.duration }
+        );
+        const base64 = dataUrl.slice('data:image/png;base64,'.length);
+        fs.writeFileSync(framePath, Buffer.from(base64, 'base64'));
+      } else {
+        const dataUrl = await page.evaluate((sec) => {
+          window.__STUDIO_EXPORT__.setTime(sec);
+          const canvas = document.querySelector('canvas');
+          if (!canvas) throw new Error('WebGL canvas not found during export.');
+          const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+          if (gl && typeof gl.finish === 'function') gl.finish();
+          return canvas.toDataURL('image/png');
+        }, t);
+        const base64 = dataUrl.slice('data:image/png;base64,'.length);
+        fs.writeFileSync(framePath, Buffer.from(base64, 'base64'));
+      }
 
       if (i === 0 || i === totalFrames - 1 || (i + 1) % Math.max(1, Math.round(fps)) === 0) {
         const elapsedSec = ((Date.now() - startMs) / 1000).toFixed(1);
@@ -226,13 +313,15 @@ async function run() {
     const wavPath = path.join(tmpDir, 'sfx_mix.wav');
     fs.writeFileSync(wavPath, Buffer.from(wavBase64, 'base64'));
 
-    const mp4Path = path.join(outDir, `${safeName}_${fps}fps_${resLabel}.mp4`);
+    const mp4Suffix = motionBlur ? `_${resLabel}_mb` : `_${resLabel}`;
+    const mp4Path = path.join(outDir, `${safeName}_${fps}fps${mp4Suffix}.mp4`);
     const vfArgs =
-      stageWidth !== meta.width || stageHeight !== meta.height
+      stageWidth !== nativePixelW || stageHeight !== nativePixelH
         ? ['-vf', `scale=${stageWidth}:${stageHeight}:flags=lanczos`]
         : [];
+    const crfValue = resolutionArg === '4k' ? '15' : resolutionArg === '1080p' ? '14' : '17';
 
-    console.log(`[export] Encoding MP4 -> ${mp4Path}`);
+    console.log(`[export] Encoding MP4 -> ${mp4Path} (CRF ${crfValue}, preset slow)`);
     execFileSync(
       'ffmpeg',
       [
@@ -244,8 +333,9 @@ async function run() {
         '-c:v', 'libx264',
         '-pix_fmt', 'yuv420p',
         '-profile:v', 'high',
-        '-crf', '17',
-        '-preset', 'medium',
+        '-crf', crfValue,
+        '-preset', 'slow',
+        '-x264-params', 'aq-mode=3:aq-strength=0.9:deblock=-1,-1',
         '-color_range', 'tv',
         '-color_primaries', 'bt709',
         '-color_trc', 'bt709',

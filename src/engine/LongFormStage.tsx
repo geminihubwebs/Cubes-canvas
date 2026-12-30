@@ -12,6 +12,7 @@ import {
   buildAtlasStudioEnvironment,
   buildLaptopRiserStand,
   drawPortraitCanvas,
+  setupAtlasLightingRig,
 } from './longFormEngine';
 import {
   LF_COLS,
@@ -206,10 +207,6 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
       preserveDrawingBuffer: true,
     });
     rendererRef.current = renderer;
-    const gl = renderer.getContext();
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const glVendor = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
-    const isSoftwareGl = /swiftshader|llvmpipe|software/i.test(glVendor);
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -218,7 +215,9 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
 
     const initialW = container.clientWidth || item.width || 640;
     const initialH = container.clientHeight || item.height || 360;
-    const dpr = forceFullQuality ? 1 : Math.min(window.devicePixelRatio || 1, qualityMode === 'live-3d' ? 2 : 1.25);
+    const dpr = forceFullQuality
+      ? Math.min(window.devicePixelRatio || 1, 2)
+      : Math.min(window.devicePixelRatio || 1, qualityMode === 'live-3d' ? 2 : 1.25);
     renderer.setPixelRatio(dpr);
     renderer.setSize(initialW, initialH, false);
     renderer.domElement.style.width = '100%';
@@ -244,12 +243,13 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
       if (freeCameraRef.current) emitCamera();
     });
 
-    // Pure transparent PBR / IBL studio lighting (NO point, directional, spot, or hemisphere lights!)
+    // Softbox PMREM environment + calibrated 3-point photographic lighting rig (keeps pure #000000 void!)
     const envTex = buildAtlasPbrEnvironment(renderer);
     scene.environment = envTex;
-    scene.environmentIntensity = 0.67;
+    scene.environmentIntensity = 0.44;
+    const atlasLights = setupAtlasLightingRig(scene);
 
-    // Wide seamless 360° round cyclorama where floor and wall are one continuous curved mesh
+    // Effectively infinite flat satin dark-red PBR studio floor (zero wall!)
     const studioEnv = buildAtlasStudioEnvironment(item.backdrop);
     scene.add(studioEnv.group);
 
@@ -327,7 +327,11 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
     loadImageElement(item.imageUrl)
       .then((img) => {
         if (disposed) return;
-        const portraitCanvas = drawPortraitCanvas(img, 900, 1350);
+        const portraitCanvas = drawPortraitCanvas(
+          img,
+          forceFullQuality ? 2400 : 1500,
+          forceFullQuality ? 3600 : 2250
+        );
         mosaicRig = buildAtlasMosaicRig(portraitCanvas, renderer.capabilities.getMaxAnisotropy(), item.seed);
         easel.group.add(mosaicRig.group);
         renderFrame(timeRef.current);
@@ -388,6 +392,7 @@ export const LongFormStage = forwardRef<MosaicStageHandle, LongFormStageProps>(f
       easel.dispose();
       stand.dispose();
       studioEnv.dispose();
+      atlasLights.dispose();
       envTex.dispose();
       renderer.dispose();
       rendererRef.current = null;

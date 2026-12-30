@@ -114,9 +114,9 @@ export function createTopStickerTexture(
   tileRow: number,
   tileCol: number,
   maxAnisotropy: number,
-  baseCanvas: HTMLCanvasElement
+  baseCanvas: HTMLCanvasElement,
+  tilePx = 128
 ): THREE.CanvasTexture {
-  const tilePx = 128;
   const canvas = document.createElement('canvas');
   canvas.width = tilePx;
   canvas.height = tilePx;
@@ -131,7 +131,10 @@ export function createTopStickerTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.anisotropy = Math.min(16, maxAnisotropy);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
   tex.needsUpdate = true;
   return tex;
 }

@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  CUBIE_SPACING,
-  buildRubiksCube,
-  buildStudioEnvironment,
-  buildTrayBox,
-  createSharedCubeResources,
   drawCoverSquareCanvas,
   loadImageElement,
 } from '../engine/rubiksGeometry';
+import {
+  buildNeonPbrEnvironment,
+  buildNeonRubiksCube,
+  buildNeonStudioEnvironment,
+  buildNeonTrayBox,
+  createNeonSharedCubeResources,
+  setupNeonLightingRig,
+} from '../engine/neonStudio';
 import {
   buildAtlasEaselBoard,
   buildAtlasPbrEnvironment,
   buildAtlasStudioEnvironment,
   buildLaptopRiserStand,
+  setupAtlasLightingRig,
 } from '../engine/longFormEngine';
 import { LF_REST_TILT_DEG } from '../engine/longFormChoreography';
 import type { StudioBackdrop } from '../types/studio';
@@ -110,9 +113,16 @@ export function AssetInspector({
     else camera.position.set(0, 5.2, 13.5);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const glVendor = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
+    const isSoftwareGl = /swiftshader|llvmpipe|software/i.test(glVendor);
+
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isAtlasAsset ? 0.94 : 0.86;
+    renderer.toneMappingExposure = isAtlasAsset ? 0.94 : 1.0;
+    renderer.shadowMap.enabled = !isAtlasAsset;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = '100%';
@@ -122,27 +132,21 @@ export function AssetInspector({
     el.innerHTML = '';
     el.appendChild(renderer.domElement);
 
-    // Pure PBR / IBL environment lighting for Atlas assets (zero directional/point/hemi lights!)
+    // Photorealistic softbox PMREM + calibrated 3-point photographic lighting matching live scenes
     let envTex: THREE.Texture;
+    let disposeLights = () => {};
     if (isAtlasAsset) {
       envTex = buildAtlasPbrEnvironment(renderer);
       scene.environment = envTex;
-      scene.environmentIntensity = 0.67;
+      scene.environmentIntensity = 0.44;
+      const atlasLights = setupAtlasLightingRig(scene);
+      disposeLights = () => atlasLights.dispose();
     } else {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      envTex = buildNeonPbrEnvironment(renderer);
       scene.environment = envTex;
-      scene.environmentIntensity = 0.48;
-      pmrem.dispose();
-
-      const hemi = new THREE.HemisphereLight('#E2E8F0', '#334155', 0.56);
-      scene.add(hemi);
-      const key = new THREE.DirectionalLight('#FFFBF2', 1.25);
-      key.position.set(4, 10, 6);
-      scene.add(key);
-      const rim = new THREE.DirectionalLight('#93C5FD', 0.48);
-      rim.position.set(-5, 4, -5);
-      scene.add(rim);
+      scene.environmentIntensity = 0.72;
+      const studioLights = setupNeonLightingRig(scene, !isSoftwareGl, isSoftwareGl);
+      disposeLights = () => studioLights.dispose();
     }
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -161,14 +165,15 @@ export function AssetInspector({
     let disposeSpecific = () => {};
 
     if (assetKind === 'mosaic') {
-      const shared = createSharedCubeResources();
-      let cubeObj: ReturnType<typeof buildRubiksCube> | null = null;
+      const shared = createNeonSharedCubeResources();
+      let cubeObj: ReturnType<typeof buildNeonRubiksCube> | null = null;
       const basePositions: THREE.Vector3[] = [];
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
       loadImageElement('/mockups/minions.jpg').then((img) => {
         if (cancelled) return;
-        const canvas = drawCoverSquareCanvas(img, 480);
-        cubeObj = buildRubiksCube(shared, 2, 2, canvas, 4, false, 40821);
+        const canvas = drawCoverSquareCanvas(img, 960);
+        cubeObj = buildNeonRubiksCube(shared, 2, 2, canvas, maxAniso, false, 40821, 160);
         cubeObj.group.scale.setScalar(1.0);
         cubeObj.cubies.forEach((c) => basePositions.push(c.position.clone()));
         scene.add(cubeObj.group);
@@ -192,7 +197,7 @@ export function AssetInspector({
         shared.dispose();
       };
     } else if (assetKind === 'tray') {
-      const tray = buildTrayBox(false);
+      const tray = buildNeonTrayBox(!isSoftwareGl);
       tray.group.position.y = -0.15;
       scene.add(tray.group);
 
@@ -290,9 +295,9 @@ export function AssetInspector({
         env.dispose();
       };
     } else {
-      const env = buildStudioEnvironment(presetRef.current);
+      const env = buildNeonStudioEnvironment(presetRef.current, { withTrapdoorCutout: true });
       scene.add(env.group);
-      const tray = buildTrayBox(false);
+      const tray = buildNeonTrayBox(!isSoftwareGl);
       scene.add(tray.group);
 
       const applyUpdates = () => {
@@ -300,6 +305,7 @@ export function AssetInspector({
         scene.background = new THREE.Color('#04060A');
         env.updateBackdrop(p);
         tray.setTrapdoorOpen(trapdoorRef.current);
+        env.setTrapdoorFade(trapdoorRef.current);
       };
       applyUpdates();
       updateSceneRef.current = applyUpdates;
@@ -334,6 +340,7 @@ export function AssetInspector({
       ro.disconnect();
       controls.dispose();
       disposeSpecific();
+      disposeLights();
       envTex.dispose();
       renderer.dispose();
       updateSceneRef.current = null;
