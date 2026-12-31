@@ -3,12 +3,59 @@
  * All credentials stay strictly in Vercel Environment Variables (never exposed to browser code).
  */
 
+function stripQuotes(value) {
+  return String(value || '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim();
+}
+
+function normalizeOwnerAndRepo(rawOwner, rawRepo) {
+  let owner = stripQuotes(rawOwner);
+  let repo = stripQuotes(rawRepo);
+
+  const parseSlug = (input) => {
+    const cleaned = input
+      .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+      .replace(/^git@github\.com:/i, '')
+      .replace(/\.git\/?$/i, '')
+      .replace(/^\/+|\/+$/g, '');
+    const parts = cleaned.split('/').filter(Boolean);
+    return parts;
+  };
+
+  if (repo && (/github\.com/i.test(repo) || repo.includes('/'))) {
+    const parts = parseSlug(repo);
+    if (parts.length >= 2) {
+      if (!owner || /github\.com/i.test(owner) || owner.includes('/')) {
+        owner = parts[0];
+      }
+      repo = parts[1];
+    } else if (parts.length === 1) {
+      repo = parts[0];
+    }
+  } else {
+    repo = repo.replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
+  }
+
+  if (owner && (/github\.com/i.test(owner) || owner.includes('/'))) {
+    const parts = parseSlug(owner);
+    if (parts.length >= 1) owner = parts[0];
+    if (!repo && parts.length >= 2) repo = parts[1];
+  }
+  owner = owner.replace(/^@/, '').replace(/^\/+|\/+$/g, '');
+
+  return { owner, repo };
+}
+
 export function getGitHubConfig() {
-  const token = (process.env.GITHUB_TOKEN || '').trim();
-  const owner = (process.env.GITHUB_OWNER || '').trim();
-  const repo = (process.env.GITHUB_REPO || '').trim();
-  const branch = (process.env.GITHUB_BRANCH || 'main').trim() || 'main';
-  const workflowFile = (process.env.GITHUB_WORKFLOW_FILE || 'export-video.yml').trim() || 'export-video.yml';
+  const token = stripQuotes(process.env.GITHUB_TOKEN);
+  const { owner, repo } = normalizeOwnerAndRepo(process.env.GITHUB_OWNER, process.env.GITHUB_REPO);
+  const branch =
+    stripQuotes(process.env.GITHUB_BRANCH).replace(/^refs\/heads\//, '') || 'main';
+  const workflowFile =
+    stripQuotes(process.env.GITHUB_WORKFLOW_FILE).replace(/^\.?github\/workflows\//, '') ||
+    'export-video.yml';
 
   const missing = [];
   if (!token) missing.push('GITHUB_TOKEN');
