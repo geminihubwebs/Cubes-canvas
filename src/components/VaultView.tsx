@@ -5,6 +5,8 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Download,
+  FileText,
   Home,
   Image as ImageIcon,
   Layers,
@@ -12,6 +14,7 @@ import {
   Pause,
   Play,
   Plus,
+  ShieldCheck,
   Video,
 } from 'lucide-react';
 import { TEMPLATES, templateToPlayable } from '../templates';
@@ -27,6 +30,7 @@ interface VaultViewProps {
   onVaultTabChange: (tab: VaultTab) => void;
   qualityMode: QualityMode;
   onOpenInActive: (item: PlayableItem) => void;
+  onNavigate: (path: string) => void;
 }
 
 /** Smooth animated collapsible details block using CSS grid-rows transition */
@@ -462,6 +466,7 @@ export function VaultView({
   onVaultTabChange,
   qualityMode,
   onOpenInActive,
+  onNavigate,
 }: VaultViewProps) {
   // No template auto-plays or mounts running initially; user taps center of any card to play
   const [activeMountedId, setActiveMountedId] = useState<string | null>(null);
@@ -605,6 +610,88 @@ export function VaultView({
               </button>
             </article>
           </div>
+
+          {/* Standalone Legal Pages & App Branding */}
+          <article className="glass-card rounded-[28px] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#38BDF8]" />
+              <h2 className="font-display text-lg font-bold text-white">Legal &amp; App Branding</h2>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <a
+                href="/vault/privacy-policy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/vault/privacy-policy');
+                }}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#07090F]/55 p-3.5 transition-colors hover:border-white/25 group"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#38BDF8]/12 text-[#38BDF8]">
+                    <ShieldCheck className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-white group-hover:text-[#FACC15] transition-colors">
+                      Privacy Policy
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-slate-400">
+                      /vault/privacy-policy
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+              </a>
+
+              <a
+                href="/vault/terms-of-service"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/vault/terms-of-service');
+                }}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#07090F]/55 p-3.5 transition-colors hover:border-white/25 group"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FACC15]/12 text-[#FACC15]">
+                    <FileText className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-white group-hover:text-[#FACC15] transition-colors">
+                      Terms of Service
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-slate-400">
+                      /vault/terms-of-service
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-white" />
+              </a>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#07090F]/55 p-3.5">
+              <div className="flex items-center gap-3 min-w-0">
+                <img
+                  src="/cube-canvas-logo-hd.png"
+                  alt="Cube Canvas App Logo"
+                  className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-white/15"
+                />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-white">App Logo (120×120 PNG)</div>
+                  <div className="truncate font-mono text-[11px] text-slate-400">
+                    /cube-canvas-logo.png
+                  </div>
+                </div>
+              </div>
+              <a
+                href="/cube-canvas-logo.png"
+                download="cube-canvas-logo.png"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white transition-colors hover:border-[#FACC15]/60 hover:bg-[#FACC15] hover:text-[#07090F] whitespace-nowrap"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download Logo</span>
+              </a>
+            </div>
+          </article>
         </div>
       )}
 
