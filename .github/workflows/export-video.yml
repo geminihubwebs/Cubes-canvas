@@ -1,4 +1,5 @@
 name: Export Video to MP4
+run-name: "CubeCanvas | ${{ inputs.project_id }} | ${{ inputs.batch_id || 'manual' }}"
 
 on:
   workflow_dispatch:
@@ -32,6 +33,34 @@ on:
         options:
           - "false"
           - "true"
+      publish_youtube:
+        description: "Upload & schedule finished MP4 to YouTube via Data API v3"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      publish_at:
+        description: "ISO-8601 UTC scheduled publish time (blank = ~1 min after export finishes)"
+        required: false
+        default: ""
+        type: string
+      video_title:
+        description: "YouTube video title"
+        required: false
+        default: ""
+        type: string
+      video_description:
+        description: "YouTube video description"
+        required: false
+        default: ""
+        type: string
+      batch_id:
+        description: "Optional Cube Canvas batch identifier"
+        required: false
+        default: "manual"
+        type: string
 
 jobs:
   export:
@@ -81,3 +110,16 @@ jobs:
           path: exports/*.mp4
           retention-days: 14
           if-no-files-found: error
+
+      - name: Publish to YouTube
+        if: inputs.publish_youtube == 'true'
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          PROJECT_ID: ${{ inputs.project_id }}
+          PUBLISH_AT: ${{ inputs.publish_at }}
+          VIDEO_TITLE: ${{ inputs.video_title }}
+          VIDEO_DESCRIPTION: ${{ inputs.video_description }}
+          CATEGORY_ID: "24"
+        run: node scripts/upload-youtube.mjs

@@ -299,7 +299,8 @@ async function run() {
 
       if (i === 0 || i === totalFrames - 1 || (i + 1) % Math.max(1, Math.round(fps)) === 0) {
         const elapsedSec = ((Date.now() - startMs) / 1000).toFixed(1);
-        console.log(`[export] Frame ${i + 1}/${totalFrames} (${t.toFixed(2)}s) · ${elapsedSec}s elapsed`);
+        const pct = Math.min(100, Math.round(((i + 1) / totalFrames) * 100));
+        console.log(`[export] Frame ${i + 1}/${totalFrames} (${pct}%) · ${t.toFixed(2)}s · ${elapsedSec}s elapsed`);
       }
     }
 

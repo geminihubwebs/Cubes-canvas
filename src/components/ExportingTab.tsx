@@ -1,0 +1,898 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Loader2,
+  Rocket,
+  RotateCcw,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import { PROJECTS } from '../projects';
+import { getTemplateById } from '../templates';
+import type { ProjectSpec } from '../types/studio';
+
+const BATCH_STORAGE_KEY = 'cube-canvas-export-batch-v1';
+
+type RenderFps = '60' | '30';
+type RenderResolution = '1080p' | '720p' | '360p';
+type PublishMode = 'publish' | 'export-only';
+type ScheduleGapHours = 1 | 2 | 3;
+type CopyPresetIndex = 0 | 1 | 2;
+
+type RunStage =
+  | 'queued'
+  | 'preparing'
+  | 'rendering'
+  | 'uploading-artifact'
+  | 'publishing'
+  | 'finished'
+  | 'failed';
+
+interface BatchJobMeta {
+  projectId: string;
+  orderIndex: number;
+  title: string;
+  imageUrl: string;
+  templateName: string;
+  isImmediateFirst: boolean;
+  plannedPublishAt: string; // '' for immediate (~1 min after export finishes)
+  dispatchOk: boolean;
+  dispatchError?: string;
+}
+
+interface SavedBatch {
+  batchId: string;
+  createdAt: string;
+  fps: RenderFps;
+  resolution: RenderResolution;
+  motionBlur: boolean;
+  publishMode: PublishMode;
+  gapHours: ScheduleGapHours;
+  copyIndex: CopyPresetIndex;
+  jobs: BatchJobMeta[];
+}
+
+interface JobLiveStatus {
+  projectId: string;
+  found: boolean;
+  runId?: number;
+  runUrl?: string | null;
+  stage: RunStage;
+  progress: number;
+  label: string;
+  frameText?: string | null;
+  artifactId?: number | null;
+  artifactName?: string | null;
+  youtubeVideoId?: string | null;
+  youtubePublishAt?: string | null;
+}
+
+interface GitHubConfigStatus {
+  checked: boolean;
+  configured: boolean;
+  missing: string[];
+  owner?: string;
+  repo?: string;
+}
+
+function loadValidSavedBatch(): SavedBatch | null {
+  try {
+    const raw = window.localStorage.getItem(BATCH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedBatch;
+    if (!parsed || !parsed.batchId || !Array.isArray(parsed.jobs) || parsed.jobs.length === 0) {
+      window.localStorage.removeItem(BATCH_STORAGE_KEY);
+      return null;
+    }
+    const currentIds = new Set(PROJECTS.map((p) => p.id));
+    const allStillPresent = parsed.jobs.every((j) => currentIds.has(j.projectId));
+    if (!allStillPresent) {
+      // Auto-reset cleanly whenever a new batch of projects replaces the old ones
+      window.localStorage.removeItem(BATCH_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function formatScheduledTime(iso: string | null | undefined, isImmediateFirst: boolean): string {
+  if (!iso) {
+    return isImmediateFirst ? '~1 min after export finishes' : 'Pending schedule';
+  }
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return iso;
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(ts));
+}
+
+function shuffleIds(ids: string[]): string[] {
+  const arr = [...ids];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function getCopyForProject(project: ProjectSpec, copyIndex: CopyPresetIndex) {
+  const title =
+    project.socialCopy?.youtubeTitles?.[copyIndex] ||
+    project.socialCopy?.youtubeTitles?.[0] ||
+    `Making ${project.title} on Rubik's Cubes #shorts`;
+  const description =
+    project.socialCopy?.youtubeDescriptions?.[copyIndex] ||
+    project.socialCopy?.youtubeDescriptions?.[0] ||
+    `Building ${project.title} out of Rubik's cubes in Cube Canvas. #cubecanvas #rubikscube #mosaic #satisfying #shorts`;
+  return { title, description };
+}
+
+export function ExportingTab() {
+  // Active batch persisted minimally so progress survives reloads, auto-clears when PROJECTS change
+  const [activeBatch, setActiveBatch] = useState<SavedBatch | null>(() =>
+    typeof window !== 'undefined' ? loadValidSavedBatch() : null
+  );
+  const [activeVideoIndex, setActiveVideoIndex] = useState(0);
+  const [statusByProject, setStatusByProject] = useState<Record<string, JobLiveStatus>>({});
+  const [pollError, setPollError] = useState<string | null>(null);
+
+  // Setup state (preserved in background while hidden during View 2)
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => PROJECTS.map((p) => p.id));
+  const [fps, setFps] = useState<RenderFps>('60');
+  const [resolution, setResolution] = useState<RenderResolution>('1080p');
+  const [motionBlur, setMotionBlur] = useState(false);
+  const [publishMode, setPublishMode] = useState<PublishMode>('publish');
+  const [gapHours, setGapHours] = useState<ScheduleGapHours>(2);
+  const [copyIndex, setCopyIndex] = useState<CopyPresetIndex>(0);
+
+  const [isDispatching, setIsDispatching] = useState(false);
+  const [dispatchError, setDispatchError] = useState<string | null>(null);
+
+  const [ghConfig, setGhConfig] = useState<GitHubConfigStatus>({
+    checked: false,
+    configured: true,
+    missing: [],
+  });
+
+  const pollTimerRef = useRef<number | null>(null);
+
+  // Check whether Vercel GitHub environment variables are configured
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/github/config')
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled || !data) return;
+        setGhConfig({
+          checked: true,
+          configured: Boolean(data.configured),
+          missing: Array.isArray(data.missing) ? data.missing : [],
+          owner: data.owner,
+          repo: data.repo,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGhConfig({
+            checked: true,
+            configured: false,
+            missing: ['GITHUB_TOKEN', 'GITHUB_OWNER', 'GITHUB_REPO'],
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Poll GitHub Actions status while an active batch has unfinished jobs
+  const pollBatchStatus = useCallback(async (batch: SavedBatch) => {
+    const dispatchedJobs = batch.jobs.filter((j) => j.dispatchOk);
+    if (dispatchedJobs.length === 0) return true;
+
+    const projectIdsParam = dispatchedJobs.map((j) => j.projectId).join(',');
+    try {
+      const res = await fetch(
+        `/api/github/status?batchId=${encodeURIComponent(batch.batchId)}&projectIds=${encodeURIComponent(projectIdsParam)}`
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setPollError(data?.error || 'Could not reach GitHub status endpoint.');
+        return false;
+      }
+
+      setPollError(null);
+      const nextMap: Record<string, JobLiveStatus> = {};
+      for (const item of data.items as JobLiveStatus[]) {
+        nextMap[item.projectId] = item;
+      }
+      setStatusByProject((prev) => ({ ...prev, ...nextMap }));
+
+      const allTerminal = dispatchedJobs.every((job) => {
+        const st = nextMap[job.projectId];
+        return st && (st.stage === 'finished' || st.stage === 'failed');
+      });
+      return allTerminal;
+    } catch {
+      setPollError('Temporary network hiccup while checking GitHub progress.');
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeBatch) return;
+
+    let cancelled = false;
+
+    const tick = async () => {
+      const done = await pollBatchStatus(activeBatch);
+      if (cancelled || done) return;
+      pollTimerRef.current = window.setTimeout(tick, 8000);
+    };
+
+    tick();
+
+    return () => {
+      cancelled = true;
+      if (pollTimerRef.current !== null) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, [activeBatch, pollBatchStatus]);
+
+  const allSelected = PROJECTS.length > 0 && selectedIds.length === PROJECTS.length;
+
+  const toggleProject = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleToggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(PROJECTS.map((p) => p.id));
+    }
+  };
+
+  const handleStartBatch = async () => {
+    if (selectedIds.length === 0 || isDispatching) return;
+
+    setDispatchError(null);
+    setIsDispatching(true);
+
+    const batchId = `cc_${Date.now().toString(36)}`;
+    const orderedIds = publishMode === 'publish' ? shuffleIds(selectedIds) : [...selectedIds];
+    const startMs = Date.now();
+    // Base buffer (~12 min) after the first immediate video so spaced jobs never collide with render time
+    const firstScheduleAnchorMs = startMs + 12 * 60 * 1000;
+
+    const payloadJobs = orderedIds.map((projectId, idx) => {
+      const project = PROJECTS.find((p) => p.id === projectId)!;
+      const copy = getCopyForProject(project, copyIndex);
+      const isImmediateFirst = publishMode === 'publish' && idx === 0;
+      const publishAt =
+        publishMode === 'publish'
+          ? isImmediateFirst
+            ? '' // GitHub uploader sets this to finishTime + ~1 min
+            : new Date(firstScheduleAnchorMs + idx * gapHours * 3600 * 1000).toISOString()
+          : '';
+
+      return {
+        projectId,
+        fps,
+        resolution,
+        motionBlur,
+        publishYouTube: publishMode === 'publish',
+        publishAt,
+        videoTitle: publishMode === 'publish' ? copy.title : '',
+        videoDescription: publishMode === 'publish' ? copy.description : '',
+        _meta: {
+          project,
+          isImmediateFirst,
+        },
+      };
+    });
+
+    try {
+      const res = await fetch('/api/github/dispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          batchId,
+          jobs: payloadJobs.map(({ _meta: _omit, ...rest }) => rest),
+        }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok && !data?.results) {
+        throw new Error(data?.error || 'Could not trigger GitHub Actions workflow.');
+      }
+
+      const resultById = new Map<string, { ok: boolean; error?: string }>();
+      for (const r of data?.results || []) {
+        resultById.set(r.projectId, { ok: Boolean(r.ok), error: r.error });
+      }
+
+      const batchJobs: BatchJobMeta[] = payloadJobs.map((j, idx) => {
+        const resInfo = resultById.get(j.projectId) || { ok: false, error: 'No dispatch response.' };
+        const tpl = getTemplateById(j._meta.project.templateId);
+        return {
+          projectId: j.projectId,
+          orderIndex: idx,
+          title: j._meta.project.title,
+          imageUrl: j._meta.project.imageUrl,
+          templateName: tpl.name,
+          isImmediateFirst: j._meta.isImmediateFirst,
+          plannedPublishAt: j.publishAt,
+          dispatchOk: resInfo.ok,
+          dispatchError: resInfo.error,
+        };
+      });
+
+      const saved: SavedBatch = {
+        batchId: data?.batchId || batchId,
+        createdAt: new Date(startMs).toISOString(),
+        fps,
+        resolution,
+        motionBlur,
+        publishMode,
+        gapHours,
+        copyIndex,
+        jobs: batchJobs,
+      };
+
+      try {
+        window.localStorage.setItem(BATCH_STORAGE_KEY, JSON.stringify(saved));
+      } catch {
+        // Ignore storage quota errors
+      }
+
+      setStatusByProject({});
+      setActiveVideoIndex(0);
+      setActiveBatch(saved);
+    } catch (err) {
+      setDispatchError(err instanceof Error ? err.message : 'Failed to start exporting batch.');
+    } finally {
+      setIsDispatching(false);
+    }
+  };
+
+  const handleResetBatch = () => {
+    try {
+      window.localStorage.removeItem(BATCH_STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors
+    }
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    setActiveBatch(null);
+    setStatusByProject({});
+    setPollError(null);
+    setActiveVideoIndex(0);
+  };
+
+  const currentJob = useMemo(() => {
+    if (!activeBatch) return null;
+    return activeBatch.jobs[Math.min(activeVideoIndex, activeBatch.jobs.length - 1)] || null;
+  }, [activeBatch, activeVideoIndex]);
+
+  const currentStatus: JobLiveStatus | null = currentJob
+    ? statusByProject[currentJob.projectId] || {
+        projectId: currentJob.projectId,
+        found: false,
+        stage: currentJob.dispatchOk ? 'queued' : 'failed',
+        progress: 0,
+        label: currentJob.dispatchOk
+          ? 'Queued on GitHub Actions…'
+          : currentJob.dispatchError || 'Failed to dispatch job',
+      }
+    : null;
+
+  // VIEW 2 — LIVE PROGRESS (replaces View 1 smoothly)
+  if (activeBatch && currentJob && currentStatus) {
+    const isFinished = currentStatus.stage === 'finished';
+    const isFailed = currentStatus.stage === 'failed';
+    const isPublishing = currentStatus.stage === 'publishing' || currentStatus.stage === 'uploading-artifact';
+    const downloadUrl = currentStatus.artifactId
+      ? `/api/github/download?artifactId=${encodeURIComponent(String(currentStatus.artifactId))}&name=${encodeURIComponent(currentStatus.artifactName || currentJob.projectId)}`
+      : null;
+
+    return (
+      <div className="space-y-4">
+        {/* Horizontally scrollable Video 1, Video 2, ... tab strip */}
+        <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 no-scrollbar flex-nowrap">
+          {activeBatch.jobs.map((job, idx) => {
+            const st = statusByProject[job.projectId];
+            const active = idx === activeVideoIndex;
+            const jobDone = st?.stage === 'finished';
+            const jobFailed = st?.stage === 'failed' || !job.dispatchOk;
+            return (
+              <button
+                key={job.projectId}
+                type="button"
+                onClick={() => setActiveVideoIndex(idx)}
+                className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-white text-[#07090F] shadow-[0_4px_16px_rgba(255,255,255,0.18)]'
+                    : 'border border-white/12 bg-[#0B0F19]/85 text-slate-300 hover:bg-white/[0.08] hover:text-white'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full ${
+                    jobDone
+                      ? 'bg-emerald-400'
+                      : jobFailed
+                        ? 'bg-rose-400'
+                        : st?.stage === 'rendering' || st?.stage === 'publishing'
+                          ? 'bg-[#FACC15] animate-pulse'
+                          : 'bg-[#38BDF8]/70'
+                  }`}
+                />
+                <span>Video {idx + 1}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Video Progress Card */}
+        <article className="glass-card rounded-[28px] p-5 sm:p-6 space-y-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs text-[#38BDF8]">Video {activeVideoIndex + 1}</span>
+                <span className="text-white/20">·</span>
+                <span className="text-xs font-medium text-slate-400">{currentJob.templateName}</span>
+              </div>
+              <h2 className="font-display text-2xl font-bold text-white truncate">
+                {currentJob.title}
+              </h2>
+              <div className="font-mono text-[11px] text-slate-500 truncate">
+                {currentJob.projectId}
+              </div>
+            </div>
+            <img
+              src={currentJob.imageUrl}
+              alt={currentJob.title}
+              className="h-16 w-16 shrink-0 rounded-2xl border border-white/15 object-cover"
+            />
+          </div>
+
+          {/* Progress bar + percentage readout */}
+          <div className="space-y-3 rounded-2xl border border-white/10 bg-[#07090F]/65 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                {isFinished ? (
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
+                ) : isFailed ? (
+                  <AlertCircle className="h-5 w-5 shrink-0 text-rose-400" />
+                ) : (
+                  <Loader2 className="h-4 w-4 shrink-0 text-[#FACC15] animate-spin" />
+                )}
+                <span
+                  className={`truncate text-sm font-semibold ${
+                    isFinished
+                      ? 'text-emerald-400'
+                      : isFailed
+                        ? 'text-rose-400'
+                        : 'text-white'
+                  }`}
+                >
+                  {isFinished
+                    ? 'Job Finished'
+                    : isPublishing
+                      ? 'Publishing / Scheduling'
+                      : currentStatus.label}
+                </span>
+              </div>
+              <span className="font-mono text-sm font-bold tabular-nums text-[#FACC15]">
+                {Math.max(0, Math.min(100, Math.round(currentStatus.progress)))}%
+              </span>
+            </div>
+
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ease-out ${
+                  isFinished
+                    ? 'bg-emerald-400'
+                    : isFailed
+                      ? 'bg-rose-500'
+                      : 'bg-gradient-to-r from-[#2563EB] via-[#38BDF8] to-[#FACC15]'
+                }`}
+                style={{ width: `${Math.max(isFailed ? 100 : 3, Math.min(100, currentStatus.progress))}%` }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+              <span>{currentStatus.label}</span>
+              <span className="font-mono tabular-nums text-slate-300">
+                {activeBatch.resolution} · {activeBatch.fps} fps
+                {activeBatch.motionBlur ? ' · MB' : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* YouTube Schedule details when Publish Mode is active */}
+          {activeBatch.publishMode === 'publish' && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#07090F]/50 px-4 py-3 text-xs">
+              <div className="flex items-center gap-2 text-slate-300">
+                <CalendarClock className="h-4 w-4 shrink-0 text-[#38BDF8]" />
+                <span>
+                  {currentJob.isImmediateFirst ? 'First post: ' : 'Scheduled: '}
+                  <strong className="text-white">
+                    {formatScheduledTime(
+                      currentStatus.youtubePublishAt || currentJob.plannedPublishAt,
+                      currentJob.isImmediateFirst
+                    )}
+                  </strong>
+                </span>
+              </div>
+              {currentStatus.youtubeVideoId && (
+                <a
+                  href={`https://youtube.com/shorts/${currentStatus.youtubeVideoId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#FACC15] hover:text-white"
+                >
+                  <span>Open Short</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+          )}
+
+          {pollError && (
+            <div className="rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 text-xs text-amber-200">
+              {pollError}
+            </div>
+          )}
+
+          {/* Individual on-demand Download Video button */}
+          <div className="space-y-2.5">
+            {downloadUrl ? (
+              <a
+                href={downloadUrl}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-white py-3.5 text-sm font-semibold text-[#07090F] transition-colors hover:bg-[#FACC15]"
+              >
+                <Download className="h-4 w-4" />
+                <span>Download Video</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="flex w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-3.5 text-sm font-semibold text-slate-500 cursor-not-allowed"
+              >
+                <Download className="h-4 w-4" />
+                <span>{isFailed ? 'No Video Available' : 'Download Video'}</span>
+              </button>
+            )}
+
+            {currentStatus.runUrl && (
+              <a
+                href={currentStatus.runUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex w-full items-center justify-center gap-1.5 rounded-full border border-white/12 bg-transparent py-2.5 text-xs font-semibold text-slate-300 transition-colors hover:border-white/25 hover:text-white"
+              >
+                <span>View Run Log</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+        </article>
+
+        {/* Subtle New Batch / Reset action */}
+        <button
+          type="button"
+          onClick={handleResetBatch}
+          className="flex w-full items-center justify-center gap-2 rounded-full border border-white/12 bg-[#0B0F19]/75 py-3 text-xs font-semibold text-slate-400 transition-colors hover:border-white/25 hover:text-white cursor-pointer"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>New Batch / Reset</span>
+        </button>
+      </div>
+    );
+  }
+
+  // VIEW 1 — SETUP
+  return (
+    <div className="space-y-4">
+      {ghConfig.checked && !ghConfig.configured && (
+        <div className="glass-card flex items-start gap-3 rounded-[24px] border border-amber-400/25 bg-amber-400/[0.06] p-4 text-xs leading-relaxed text-amber-100">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+          <div className="space-y-1">
+            <div className="font-semibold text-amber-200">Vercel setup needed</div>
+            <p className="text-amber-100/85">
+              Add{' '}
+              <span className="font-mono text-white">
+                {ghConfig.missing.join(', ')}
+              </span>{' '}
+              in Vercel → Settings → Environment Variables to trigger cloud exports directly from here.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* 1. Horizontally scrollable project selector (NO View Project button) */}
+      <section className="glass-card rounded-[28px] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-white">Select Projects</h2>
+            <p className="text-xs text-slate-400">
+              <span className="font-mono tabular-nums text-[#FACC15]">{selectedIds.length}</span> of{' '}
+              {PROJECTS.length} selected
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleSelectAll}
+            className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              allSelected
+                ? 'bg-white text-[#07090F]'
+                : 'border border-white/15 bg-white/[0.05] text-white hover:bg-[#FACC15] hover:text-[#07090F]'
+            }`}
+          >
+            {allSelected ? 'Clear All' : 'Select All'}
+          </button>
+        </div>
+
+        <div className="flex w-full items-stretch gap-3 overflow-x-auto pb-1 no-scrollbar flex-nowrap">
+          {PROJECTS.map((project) => {
+            const tpl = getTemplateById(project.templateId);
+            const selected = selectedIds.includes(project.id);
+            return (
+              <button
+                key={project.id}
+                type="button"
+                onClick={() => toggleProject(project.id)}
+                className={`relative flex w-36 shrink-0 flex-col overflow-hidden rounded-2xl border p-2.5 text-left transition-all cursor-pointer ${
+                  selected
+                    ? 'border-[#FACC15] bg-[#FACC15]/[0.08] shadow-[0_0_0_1px_rgba(250,204,21,0.35)]'
+                    : 'border-white/10 bg-[#07090F]/55 hover:border-white/25'
+                }`}
+              >
+                <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-white/10">
+                  <img
+                    src={project.imageUrl}
+                    alt={project.title}
+                    className="h-full w-full object-cover"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full border transition-colors ${
+                      selected
+                        ? 'border-[#FACC15] bg-[#FACC15] text-[#07090F]'
+                        : 'border-white/30 bg-[#07090F]/70 text-transparent'
+                    }`}
+                  >
+                    <Check className="h-3.5 w-3.5 stroke-[3]" />
+                  </span>
+                </div>
+                <div className="mt-2.5 min-w-0 px-0.5">
+                  <div className="truncate text-xs font-bold text-white">{project.title}</div>
+                  <div className="truncate text-[11px] text-[#38BDF8]">{tpl.name}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 2. Render Settings (mirrors export-video.yml, project ID auto-filled) */}
+      <section className="glass-card rounded-[28px] p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-[#FACC15]" />
+          <h2 className="font-display text-lg font-bold text-white">Render Settings</h2>
+        </div>
+
+        {/* FPS */}
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-slate-400">Frame Rate</div>
+          <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#07090F]/75 p-1">
+            {(['60', '30'] as RenderFps[]).map((val) => {
+              const active = fps === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setFps(val)}
+                  className={`flex-1 rounded-full py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    active ? 'bg-white text-[#07090F] shadow-sm' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {val} fps
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Resolution */}
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-slate-400">Resolution</div>
+          <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#07090F]/75 p-1">
+            {(['1080p', '720p', '360p'] as RenderResolution[]).map((val) => {
+              const active = resolution === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setResolution(val)}
+                  className={`flex-1 rounded-full py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    active ? 'bg-[#2563EB] text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {val}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Motion Blur */}
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-slate-400">Motion Blur</div>
+          <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#07090F]/75 p-1">
+            {[
+              { value: false, label: 'Off (Faster)' },
+              { value: true, label: 'On (180° Shutter)' },
+            ].map((opt) => {
+              const active = motionBlur === opt.value;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setMotionBlur(opt.value)}
+                  className={`flex-1 rounded-full py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    active ? 'bg-[#FACC15] text-[#07090F] shadow-sm' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. YouTube Publishing Mode + Schedule + Title/Description Preset */}
+      <section className="glass-card rounded-[28px] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Upload className="h-4 w-4 text-[#38BDF8]" />
+            <h2 className="font-display text-lg font-bold text-white">YouTube Publishing</h2>
+          </div>
+        </div>
+
+        {/* Export & Publish vs Export Only toggle */}
+        <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#07090F]/75 p-1">
+          {(
+            [
+              { id: 'publish', label: 'Export & Publish' },
+              { id: 'export-only', label: 'Export Only' },
+            ] as Array<{ id: PublishMode; label: string }>
+          ).map((mode) => {
+            const active = publishMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setPublishMode(mode.id)}
+                className={`flex-1 rounded-full py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  active ? 'bg-white text-[#07090F] shadow-sm' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {mode.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {publishMode === 'publish' && (
+          <div className="space-y-4 pt-1">
+            {/* Horizontally scrollable schedule gap selector (1h, 2h default, 3h) */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-slate-400">Spacing Between Posts</div>
+              <div className="flex w-full items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar flex-nowrap">
+                {([1, 2, 3] as ScheduleGapHours[]).map((hrs) => {
+                  const active = gapHours === hrs;
+                  return (
+                    <button
+                      key={hrs}
+                      type="button"
+                      onClick={() => setGapHours(hrs)}
+                      className={`flex-1 rounded-full px-5 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        active
+                          ? 'bg-[#38BDF8] text-[#07090F] shadow-sm'
+                          : 'border border-white/12 bg-[#07090F]/60 text-slate-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      {hrs} {hrs === 1 ? 'Hour' : 'Hours'}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-400">
+                1 random video posts ~1 min after export finishes; the rest schedule every {gapHours}{' '}
+                {gapHours === 1 ? 'hour' : 'hours'} automatically.
+              </p>
+            </div>
+
+            {/* Title & Description Preset applied to all selected videos */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-slate-400">Title &amp; Description Preset</div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {([0, 1, 2] as CopyPresetIndex[]).map((idx) => {
+                  const active = copyIndex === idx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setCopyIndex(idx)}
+                      className={`rounded-2xl border px-3.5 py-3 text-left transition-all cursor-pointer ${
+                        active
+                          ? 'border-[#FACC15] bg-[#FACC15]/12 text-white shadow-[0_0_0_1px_rgba(250,204,21,0.3)]'
+                          : 'border-white/10 bg-[#07090F]/55 text-slate-300 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">Title {idx + 1} &amp; Desc {idx + 1}</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">Applied to all videos</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {dispatchError && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-400/30 bg-rose-500/10 p-4 text-xs text-rose-200">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <span>{dispatchError}</span>
+        </div>
+      )}
+
+      {/* Wide fully rounded final CTA button */}
+      <button
+        type="button"
+        disabled={selectedIds.length === 0 || isDispatching}
+        onClick={handleStartBatch}
+        className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] py-4 text-sm font-bold text-white shadow-[0_10px_28px_rgba(37,99,235,0.35)] transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+      >
+        {isDispatching ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>Starting Batch…</span>
+          </>
+        ) : (
+          <>
+            <Rocket className="h-4 w-4" />
+            <span>
+              {publishMode === 'publish' ? 'Export & Publish' : 'Export Videos'}
+            </span>
+          </>
+        )}
+      </button>
+    </div>
+  );
+}
