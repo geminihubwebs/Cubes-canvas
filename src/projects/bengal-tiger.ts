@@ -2,8 +2,8 @@ import type { ProjectSpec } from '../types/studio';
 
 /**
  * Bengal Tiger (Everest template)
- * - Web-referenced symmetrical close-up portrait (fiery orange fur, black stripes, amber eyes, white muzzle)
- * - Deep forest green studio sweep making the orange tiger face pop sharply
+ * - Web-referenced full sitting Bengal tiger framed in lush emerald jungle (not a tight close-up)
+ * - Deep forest green studio sweep making the orange tiger pop sharply
  */
 export const bengalTigerProject: ProjectSpec = {
   id: 'bengal-tiger-everest',
@@ -23,7 +23,7 @@ export const bengalTigerProject: ProjectSpec = {
   fps: 60,
   width: 1080,
   height: 1920,
-  notes: 'Front-facing symmetrical Royal Bengal tiger portrait over rich deep forest green with Everest center solve and vortex exit.',
+  notes: 'Medium-wide shot of a Royal Bengal tiger sitting on a mossy ledge in emerald jungle with Everest center solve and vortex exit.',
   socialCopy: {
     tiktokCaptions: [
       "Building a Bengal tiger eye-to-eye out of Rubik's cubes 🐅 wait for the center solve! #cubecanvas #tiger #wildlife #rubikscube #mosaic",
@@ -36,7 +36,7 @@ export const bengalTigerProject: ProjectSpec = {
       "Satisfying ASMR Bengal Tiger Mosaic 🔥 #rubikscube",
     ],
     youtubeDescriptions: [
-      "Building a symmetrical Bengal tiger close-up out of Rubik's cubes 🐅 fiery orange stripes, crisp white muzzle, and glowing amber eyes over a deep green stage! Which animal next? #cubecanvas #tiger #wildlife #rubikscube #shorts",
+      "Building a majestic Bengal tiger sitting in the jungle out of Rubik's cubes 🐅 fiery orange stripes, crisp white chest, and lush green leaves over a deep green stage! Which animal next? #cubecanvas #tiger #wildlife #rubikscube #shorts",
       "Turn up the volume for this crisp ASMR Bengal tiger Rubik's cube solve ✨ watch the center lock into place before the vortex finish. #cubecanvas #bengaltiger #asmr #rubiksmosaic #satisfying",
       "From empty dark tray to a fierce Bengal tiger portrait 🔥 rate this build 1–10 in the comments! #cubecanvas #animalart #oddlysatisfying #puzzleart #bigcats",
     ],
