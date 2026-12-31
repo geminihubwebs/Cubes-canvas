@@ -515,15 +515,15 @@ export function buildAtlasEaselBoard(): EaselBoardRig {
   const easelBumpTex = createMicroBumpTexture(256, 6199, 4);
 
   const matteBlackMat = new THREE.MeshPhysicalMaterial({
-    color: '#191D24', // Rich deep dark satin charcoal ABS matching Shorts tray under vertical lighting
-    roughness: 0.9, // Multiplied by easelRoughTex (~0.50 effective satin charcoal ABS)
+    color: '#14171D', // Deep dark satin charcoal matched for vertical +Z easel framing
+    roughness: 0.74,
     roughnessMap: easelRoughTex,
     bumpMap: easelBumpTex,
-    bumpScale: 0.0011,
-    metalness: 0.03,
-    clearcoat: 0.12,
+    bumpScale: 0.00065,
+    metalness: 0.16,
+    clearcoat: 0.2,
     clearcoatRoughness: 0.36,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.28,
   });
 
   const spineAlumMat = new THREE.MeshStandardMaterial({
@@ -745,24 +745,24 @@ export function buildFrontHeroCubeRig(
 
   const frontMat = new THREE.MeshPhysicalMaterial({
     map: atlasTex,
-    roughness: 0.84, // x stickerRoughTex (~0.35 rich satin photo tile finish)
+    roughness: 0.62,
     roughnessMap: shared.stickerRoughTex,
     bumpMap: shared.stickerBumpTex,
-    bumpScale: 0.0006,
+    bumpScale: 0.00028,
     metalness: 0.0,
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.32,
-    envMapIntensity: 0.32,
+    clearcoat: 0.52,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 0.42,
   });
 
-  // Front sticker geometry facing +Z (rotate top +Y geometry by +90° around X)
+  // Front sticker geometry facing +Z with rounder 14.5% matching corners & smooth specular bevel
   const makeFrontStickerGeo = () => {
-    const g = createStickerGeometry(CUBIE_SIZE * 0.848, 0.042, 0.011, {
-      depth: 0.0065,
-      bevelSegments: 4,
-      bevelSize: 0.01,
-      bevelThickness: 0.0062,
-      curveSegments: 8,
+    const g = createStickerGeometry(CUBIE_SIZE * 0.848, 0.056, 0.0115, {
+      depth: 0.0068,
+      bevelSegments: 5,
+      bevelSize: 0.0125,
+      bevelThickness: 0.0072,
+      curveSegments: 10,
     });
     g.rotateX(Math.PI / 2);
     return g;
@@ -900,24 +900,24 @@ export function buildAtlasMosaicRig(
 
   const frontMat = new THREE.MeshPhysicalMaterial({
     map: atlasTex,
-    roughness: 0.84, // x stickerRoughTex (~0.35 rich satin photo tile finish)
+    roughness: 0.62,
     roughnessMap: shared.stickerRoughTex,
     bumpMap: shared.stickerBumpTex,
-    bumpScale: 0.0006,
+    bumpScale: 0.00028,
     metalness: 0.0,
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.32,
-    envMapIntensity: 0.32,
+    clearcoat: 0.52,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 0.42,
   });
 
   // Exact full-size cube body with crisp micro-bevel so stacked rows seal dead-flush with zero peeking gap!
   const bodyBlockGeo = new RoundedBoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE, 2, 0.012);
-  const frontStickerBase = createStickerGeometry(CUBIE_SIZE * 0.848, 0.042, 0.011, {
-    depth: 0.006,
-    bevelSegments: 2,
-    bevelSize: 0.009,
-    bevelThickness: 0.0055,
-    curveSegments: 5,
+  const frontStickerBase = createStickerGeometry(CUBIE_SIZE * 0.848, 0.056, 0.0115, {
+    depth: 0.0068,
+    bevelSegments: 3,
+    bevelSize: 0.0125,
+    bevelThickness: 0.0072,
+    curveSegments: 7,
   });
   frontStickerBase.rotateX(Math.PI / 2);
 
@@ -961,14 +961,14 @@ export function buildAtlasMosaicRig(
 
   const vertexColorSideMat = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
-    roughness: 0.9, // x stickerRoughTex (~0.38 semi-gloss molded ABS matching Shorts)
+    roughness: 0.56,
     roughnessMap: shared.stickerRoughTex,
     bumpMap: shared.stickerBumpTex,
-    bumpScale: 0.00075,
+    bumpScale: 0.00035,
     metalness: 0.0,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.34,
-    envMapIntensity: 0.56,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 0.88,
   });
 
   // Template non-indexed side quad vertices for merging 45 side stickers into 1 single draw call per cube!

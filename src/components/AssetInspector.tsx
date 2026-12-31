@@ -120,7 +120,7 @@ export function AssetInspector({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isAtlasAsset ? 0.94 : 1.0;
+    renderer.toneMappingExposure = 0.94;
     renderer.shadowMap.enabled = !isAtlasAsset;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -144,7 +144,7 @@ export function AssetInspector({
     } else {
       envTex = buildNeonPbrEnvironment(renderer);
       scene.environment = envTex;
-      scene.environmentIntensity = 0.72;
+      scene.environmentIntensity = 0.82;
       const studioLights = setupNeonLightingRig(scene, !isSoftwareGl, isSoftwareGl);
       disposeLights = () => studioLights.dispose();
     }
