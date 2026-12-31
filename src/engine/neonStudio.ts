@@ -774,48 +774,52 @@ export function setupNeonLightingRig(
   const bright = Boolean(options?.bright);
   const lights: THREE.Light[] = [];
 
-  // Gentle ambient bounce (sky slightly cool, floor neutral-warm to prevent crushed undersides)
+  // Gentle ambient bounce (lower on Everest so real cast shadows inside the tray read dark & clear)
   const hemi = new THREE.HemisphereLight(
-    bright ? '#FFFFFF' : '#F2F6FF',
-    bright ? '#7B8290' : '#6B707B',
-    bright ? 0.9 : 0.78
+    bright ? '#F8FBFF' : '#F2F6FF',
+    bright ? '#585F6B' : '#6B707B',
+    bright ? 0.48 : 0.78
   );
   scene.add(hemi);
   lights.push(hemi);
 
-  // Primary warm softbox Key light ~45° front-right casting soft studio shadows left & back
-  const keyLight = new THREE.DirectionalLight(bright ? '#FFFBF2' : '#FFF6E8', bright ? 1.95 : 1.62);
-  keyLight.position.set(6.6, 9.2, 4.4);
+  // Primary warm softbox Key light casting clear directional shadows onto tray floor, walls, and neighboring cubes
+  const keyLight = new THREE.DirectionalLight(bright ? '#FFFBF0' : '#FFF6E8', bright ? 2.25 : 1.62);
+  if (bright) {
+    keyLight.position.set(7.2, 8.2, 4.8);
+  } else {
+    keyLight.position.set(6.6, 9.2, 4.4);
+  }
   keyLight.castShadow = allowShadows;
   keyLight.shadow.mapSize.set(2048, 2048);
-  keyLight.shadow.radius = bright ? 6.2 : 7.0;
-  keyLight.shadow.blurSamples = 16;
-  keyLight.shadow.camera.left = -6.8;
-  keyLight.shadow.camera.right = 6.8;
-  keyLight.shadow.camera.top = 6.8;
-  keyLight.shadow.camera.bottom = -6.8;
-  keyLight.shadow.camera.near = 2.0;
-  keyLight.shadow.camera.far = 26;
-  keyLight.shadow.bias = -0.00025;
-  keyLight.shadow.normalBias = 0.022;
-  keyLight.shadow.intensity = bright ? 0.5 : 0.56;
+  keyLight.shadow.radius = bright ? 2.6 : 7.0;
+  keyLight.shadow.blurSamples = bright ? 12 : 16;
+  keyLight.shadow.camera.left = bright ? -7.4 : -6.8;
+  keyLight.shadow.camera.right = bright ? 7.4 : 6.8;
+  keyLight.shadow.camera.top = bright ? 7.4 : 6.8;
+  keyLight.shadow.camera.bottom = bright ? -7.4 : -6.8;
+  keyLight.shadow.camera.near = bright ? 1.5 : 2.0;
+  keyLight.shadow.camera.far = bright ? 30 : 26;
+  keyLight.shadow.bias = bright ? -0.00018 : -0.00025;
+  keyLight.shadow.normalBias = bright ? 0.008 : 0.022;
+  keyLight.shadow.intensity = bright ? 0.94 : 0.56;
   scene.add(keyLight);
   lights.push(keyLight);
 
-  // Crisp cool rear-left Rim light carving out beveled black edges & glossy corner outlines
-  const rimLight = new THREE.DirectionalLight(bright ? '#F2F7FF' : '#E0EEFF', bright ? 1.55 : 0.78);
+  // Crisp cool rear-left Rim light carving out beveled black edges & glossy white corner outlines
+  const rimLight = new THREE.DirectionalLight(bright ? '#F2F7FF' : '#E0EEFF', bright ? 1.28 : 0.78);
   rimLight.position.set(-5.8, 6.8, -6.2);
   scene.add(rimLight);
   lights.push(rimLight);
 
-  // Soft low-ratio opposite Fill light so left cube faces stay dimensional and richly shaded
-  const fillLight = new THREE.DirectionalLight(bright ? '#FFFFFF' : '#F4F7FC', bright ? 0.58 : 0.44);
+  // Controlled opposite Fill light (low enough to keep cast shadows rich & legible)
+  const fillLight = new THREE.DirectionalLight(bright ? '#F8FAFF' : '#F4F7FC', bright ? 0.28 : 0.44);
   fillLight.position.set(-6.4, 4.8, 5.8);
   scene.add(fillLight);
   lights.push(fillLight);
 
-  // Delicate low front bounce card so the dark charcoal front tray wall shows subtle molded form
-  const frontBounce = new THREE.DirectionalLight(bright ? '#FFFFFF' : '#F5F7FC', bright ? 0.46 : 0.36);
+  // Subtle low front bounce card revealing the dark front tray wall without washing interior shadows
+  const frontBounce = new THREE.DirectionalLight(bright ? '#F8FAFF' : '#F5F7FC', bright ? 0.24 : 0.36);
   frontBounce.position.set(0.6, 2.2, 10.5);
   scene.add(frontBounce);
   lights.push(frontBounce);
@@ -824,13 +828,13 @@ export function setupNeonLightingRig(
   if (!isSoftwareGl) {
     RectAreaLightUniformsLib.init();
 
-    const keySoftbox = new THREE.RectAreaLight(bright ? '#FFFBF4' : '#FFF7EB', bright ? 4.4 : 2.4, 6.5, 4.8);
+    const keySoftbox = new THREE.RectAreaLight(bright ? '#FFFBF4' : '#FFF7EB', bright ? 3.2 : 2.4, 6.5, 4.8);
     keySoftbox.position.set(5.5, 6.2, 5.8);
     keySoftbox.lookAt(0, 0.7, 0);
     scene.add(keySoftbox);
     lights.push(keySoftbox);
 
-    const rimSoftbox = new THREE.RectAreaLight(bright ? '#F0F6FF' : '#E6F0FF', bright ? 3.5 : 1.8, 7.5, 2.2);
+    const rimSoftbox = new THREE.RectAreaLight(bright ? '#F0F6FF' : '#E6F0FF', bright ? 2.8 : 1.8, 7.5, 2.2);
     rimSoftbox.position.set(-3.2, 4.8, -6.0);
     rimSoftbox.lookAt(0, 0.6, 0);
     scene.add(rimSoftbox);
@@ -982,24 +986,24 @@ export function buildNeonTrayBox(
     envMapIntensity: everestGloss ? 1.48 : 1.08,
   });
   const frontFloorMat = new THREE.MeshPhysicalMaterial({
-    color: NEON_COLORS.trayFloor,
+    color: everestGloss ? '#202631' : NEON_COLORS.trayFloor,
     map: frontAoTex,
-    roughness: 0.9,
+    roughness: everestGloss ? 0.58 : 0.9,
     roughnessMap: trayRoughTex,
-    metalness: 0.02,
-    clearcoat: 0.1,
-    clearcoatRoughness: 0.44,
-    envMapIntensity: 0.65,
+    metalness: everestGloss ? 0.14 : 0.02,
+    clearcoat: everestGloss ? 0.42 : 0.1,
+    clearcoatRoughness: everestGloss ? 0.24 : 0.44,
+    envMapIntensity: everestGloss ? 0.72 : 0.65,
   });
   const backFloorMat = new THREE.MeshPhysicalMaterial({
-    color: NEON_COLORS.trayFloor,
+    color: everestGloss ? '#202631' : NEON_COLORS.trayFloor,
     map: backAoTex,
-    roughness: 0.9,
+    roughness: everestGloss ? 0.58 : 0.9,
     roughnessMap: trayRoughTex,
-    metalness: 0.02,
-    clearcoat: 0.1,
-    clearcoatRoughness: 0.44,
-    envMapIntensity: 0.65,
+    metalness: everestGloss ? 0.14 : 0.02,
+    clearcoat: everestGloss ? 0.42 : 0.1,
+    clearcoatRoughness: everestGloss ? 0.24 : 0.44,
+    envMapIntensity: everestGloss ? 0.72 : 0.65,
   });
   materials.push(wallMat, frontFloorMat, backFloorMat);
 
@@ -1254,7 +1258,7 @@ export function buildNeonRubiksCube(
             metalness: 0.0,
             clearcoat: everestGloss ? 0.78 : 0.2,
             clearcoatRoughness: everestGloss ? 0.12 : 0.34,
-            envMapIntensity: everestGloss ? 0.88 : 0.62,
+            envMapIntensity: everestGloss ? 0.68 : 0.62,
           });
           localTextures.push(tex);
           localMaterials.push(mat);

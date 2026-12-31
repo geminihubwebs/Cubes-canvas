@@ -288,7 +288,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isEverest ? 1.04 : 1.0;
+    renderer.toneMappingExposure = isEverest ? 0.94 : 1.0;
 
     const computePixelRatio = () => {
       if (forceFullQuality) return Math.min(window.devicePixelRatio || 1, 2);
@@ -303,7 +303,9 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
 
-    const allowShadows = forceFullQuality ? true : !isSoftwareGl && qualityMode === 'live-3d';
+    const allowShadows = forceFullQuality
+      ? true
+      : !isSoftwareGl && (qualityMode === 'live-3d' || isEverest);
     renderer.shadowMap.enabled = allowShadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     rendererRef.current = renderer;
@@ -349,7 +351,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     // Shared photorealistic softbox PMREM environment & 3-point photographic lighting rig (Everest uses brighter look-dev test)
     const envTex = buildNeonPbrEnvironment(renderer, { bright: isEverest });
     scene.environment = envTex;
-    scene.environmentIntensity = isEverest ? 1.08 : 0.72;
+    scene.environmentIntensity = isEverest ? 0.82 : 0.72;
     const neonLightingRig = setupNeonLightingRig(scene, allowShadows, isSoftwareGl, {
       bright: isEverest,
     });
