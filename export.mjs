@@ -6,6 +6,115 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
+// Fail-safe live progress reporter using a dedicated GitHub Check Run when running in GitHub Actions.
+// No-op locally (or when env vars are absent).
+function createLiveProgressReporter() {
+  const token = (process.env.GITHUB_TOKEN || '').trim();
+  const repoFull = (process.env.GITHUB_REPOSITORY || '').trim();
+  const headSha = (process.env.GITHUB_SHA || '').trim();
+  const checkName = (process.env.PROGRESS_CHECK_NAME || '').trim();
+
+  if (!token || !repoFull || !headSha || !checkName || !repoFull.includes('/')) {
+    return {
+      start: async () => {},
+      report: () => {},
+      finish: async () => {},
+    };
+  }
+
+  const baseUrl = `https://api.github.com/repos/${repoFull}/check-runs`;
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'Content-Type': 'application/json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'cube-canvas-progress-reporter',
+  };
+
+  let checkRunId = null;
+  let lastSentAt = 0;
+  let inflight = null;
+
+  const formatBody = (payload, status, conclusion) => {
+    const title =
+      payload.stage === 'rendering'
+        ? `Frame ${payload.frame}/${payload.total} (${payload.pct}%)`
+        : payload.stage === 'sfx'
+          ? 'Rendering SFX audio…'
+          : payload.stage === 'encoding'
+            ? 'Encoding MP4…'
+            : payload.stage === 'done'
+              ? payload.title || 'Render complete'
+              : payload.stage === 'failed'
+                ? 'Render failed'
+                : 'Starting render…';
+    const summary = `CC_PROGRESS ${JSON.stringify(payload)}`;
+    const body = {
+      output: {
+        title,
+        summary,
+      },
+    };
+    if (status) body.status = status;
+    if (conclusion) body.conclusion = conclusion;
+    return body;
+  };
+
+  const patchRun = async (payload, status, conclusion) => {
+    if (!checkRunId) return;
+    try {
+      await fetch(`${baseUrl}/${checkRunId}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify(formatBody(payload, status, conclusion)),
+        signal: AbortSignal.timeout(4000),
+      });
+    } catch {
+      // Never let progress telemetry fail a video export
+    }
+  };
+
+  return {
+    start: async (totalFrames) => {
+      try {
+        const res = await fetch(baseUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            name: checkName,
+            head_sha: headSha,
+            status: 'in_progress',
+            ...formatBody({ stage: 'rendering', pct: 0, frame: 0, total: totalFrames, elapsedSec: 0 }),
+          }),
+          signal: AbortSignal.timeout(4000),
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.id) checkRunId = data.id;
+          lastSentAt = Date.now();
+        }
+      } catch {
+        // Non-fatal
+      }
+    },
+    report: (payload, force = false) => {
+      if (!checkRunId) return;
+      const now = Date.now();
+      if (!force && now - lastSentAt < 3000) return;
+      lastSentAt = now;
+      inflight = patchRun(payload, 'in_progress');
+    },
+    finish: async (ok, payload) => {
+      if (!checkRunId) return;
+      if (inflight) {
+        await inflight.catch(() => {});
+        inflight = null;
+      }
+      await patchRun(payload, 'completed', ok ? 'success' : 'failure');
+    },
+  };
+}
+
 // Parse CLI args: --project="<id>" --fps="60" --resolution="1080p" --motion-blur="false" (also supports legacy --scale="1")
 function getArg(name, fallback = '') {
   const prefix = `--${name}=`;
@@ -218,6 +327,10 @@ async function run() {
     }
 
     const startMs = Date.now();
+    const progress = createLiveProgressReporter();
+    await progress.start(totalFrames);
+    let exportSucceeded = false;
+    try {
     // Capture deterministic PNG frames synced with WebGL completion + compositor frame
     for (let i = 0; i < totalFrames; i++) {
       const t = i / fps;
@@ -301,11 +414,25 @@ async function run() {
         const elapsedSec = ((Date.now() - startMs) / 1000).toFixed(1);
         const pct = Math.min(100, Math.round(((i + 1) / totalFrames) * 100));
         console.log(`[export] Frame ${i + 1}/${totalFrames} (${pct}%) · ${t.toFixed(2)}s · ${elapsedSec}s elapsed`);
+        progress.report(
+          { stage: 'rendering', pct, frame: i + 1, total: totalFrames, elapsedSec: Number(elapsedSec) },
+          i === 0 || i === totalFrames - 1
+        );
       }
     }
 
     // Render synced WAV SFX mix via OfflineAudioContext
     console.log('[export] Rendering frame-accurate SFX WAV audio track...');
+    progress.report(
+      {
+        stage: 'sfx',
+        pct: 100,
+        frame: totalFrames,
+        total: totalFrames,
+        elapsedSec: Number(((Date.now() - startMs) / 1000).toFixed(1)),
+      },
+      true
+    );
     const wavBase64 = await page.evaluate(async () => {
       return window.__STUDIO_EXPORT__.renderSfxWavBase64();
     });
@@ -325,6 +452,16 @@ async function run() {
         : ['-level:v', '4.0', '-maxrate', '8M', '-bufsize', '16M'];
 
     console.log(`[export] Encoding MP4 -> ${mp4Path} (CRF ${crfValue}, preset slow, player-safe bitrate)`);
+    progress.report(
+      {
+        stage: 'encoding',
+        pct: 100,
+        frame: totalFrames,
+        total: totalFrames,
+        elapsedSec: Number(((Date.now() - startMs) / 1000).toFixed(1)),
+      },
+      true
+    );
     execFileSync(
       'ffmpeg',
       [
@@ -357,6 +494,26 @@ async function run() {
 
     const sizeMb = (fs.statSync(mp4Path).size / (1024 * 1024)).toFixed(2);
     console.log(`[export] Done! Saved ${mp4Path} (${sizeMb} MB)`);
+    exportSucceeded = true;
+    await progress.finish(true, {
+      stage: 'done',
+      pct: 100,
+      frame: totalFrames,
+      total: totalFrames,
+      elapsedSec: Number(((Date.now() - startMs) / 1000).toFixed(1)),
+      title: `Render complete (${sizeMb} MB)`,
+    });
+    } finally {
+      if (!exportSucceeded) {
+        await progress.finish(false, {
+          stage: 'failed',
+          pct: 0,
+          frame: 0,
+          total: totalFrames,
+          elapsedSec: Number(((Date.now() - startMs) / 1000).toFixed(1)),
+        });
+      }
+    }
   } finally {
     await browser.close();
     server.close();

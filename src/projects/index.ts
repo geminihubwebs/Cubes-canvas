@@ -1,10 +1,10 @@
 import type { PlayableItem, ProjectSpec } from '../types/studio';
 import { getTemplateById } from '../templates';
-import { southKoreaFlagProject } from './south-korea-flag';
-import { parisEiffelProject } from './paris-eiffel';
-import { freddieMercuryProject } from './freddie-mercury';
-import { interstellarBlackHoleProject } from './interstellar-black-hole';
-import { starryNightProject } from './starry-night';
+import { brazilFlagProject } from './brazil-flag';
+import { bengalTigerProject } from './bengal-tiger';
+import { redF1CarProject } from './red-f1-car';
+import { newYear2027Project } from './new-year-2027';
+import { freshStrawberryProject } from './fresh-strawberry';
 
 /**
  * Standalone project registry.
@@ -12,11 +12,11 @@ import { starryNightProject } from './starry-night';
  * See `PROJECT_WORKFLOW.md` for the full checklist.
  */
 export const PROJECTS: ProjectSpec[] = [
-  southKoreaFlagProject,
-  parisEiffelProject,
-  freddieMercuryProject,
-  interstellarBlackHoleProject,
-  starryNightProject,
+  brazilFlagProject,
+  bengalTigerProject,
+  redF1CarProject,
+  newYear2027Project,
+  freshStrawberryProject,
 ];
 
 export function getProjectById(id: string): ProjectSpec | undefined {

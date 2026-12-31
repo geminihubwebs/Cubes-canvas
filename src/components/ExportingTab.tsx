@@ -240,7 +240,7 @@ export function ExportingTab() {
     const tick = async () => {
       const done = await pollBatchStatus(activeBatch);
       if (cancelled || done) return;
-      pollTimerRef.current = window.setTimeout(tick, 8000);
+      pollTimerRef.current = window.setTimeout(tick, 5000);
     };
 
     tick();

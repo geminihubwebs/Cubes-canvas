@@ -1,7 +1,54 @@
 import { getGitHubConfig, ghHeaders, sendJson } from '../_github.js';
 
+function parseLiveCheckProgress(summaryText) {
+  if (!summaryText) return null;
+  const match = String(summaryText).match(/CC_PROGRESS\s+(\{[^\n]+\})/);
+  if (!match) return null;
+  try {
+    const data = JSON.parse(match[1]);
+    const pct = typeof data.pct === 'number' ? Math.max(0, Math.min(100, Math.round(data.pct))) : null;
+    const frame = typeof data.frame === 'number' ? data.frame : null;
+    const total = typeof data.total === 'number' ? data.total : null;
+    return {
+      liveStage: typeof data.stage === 'string' ? data.stage : null,
+      renderPct: pct,
+      frameText: frame !== null && total !== null && total > 0 ? `Frame ${frame} / ${total}` : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchLiveProgressFromCheckRun(base, headSha, checkName, token) {
+  if (!headSha || !checkName) return null;
+  const url = `${base}/commits/${encodeURIComponent(headSha)}/check-runs?check_name=${encodeURIComponent(checkName)}&filter=latest`;
+  try {
+    let res = await fetch(url, { headers: ghHeaders(token) });
+    // If a fine-grained token lacks Checks:read on a public repo, retry unauthenticated
+    if (res.status === 403) {
+      res = await fetch(url, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'cube-canvas-vercel-proxy',
+        },
+      });
+    }
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const runs = Array.isArray(data?.check_runs) ? data.check_runs : [];
+    const latest = runs[0];
+    if (!latest?.output?.summary) return null;
+    return parseLiveCheckProgress(latest.output.summary);
+  } catch {
+    return null;
+  }
+}
+
 function parseProgressFromLog(logText) {
-  if (!logText) return { renderPct: null, frameText: null, youtubeVideoId: null, youtubePublishAt: null };
+  if (!logText) {
+    return { liveStage: null, renderPct: null, frameText: null, youtubeVideoId: null, youtubePublishAt: null };
+  }
 
   // Latest frame line: "[export] Frame 180/620 (29%) · ..."
   let renderPct = null;
@@ -27,7 +74,7 @@ function parseProgressFromLog(logText) {
     youtubePublishAt = ytMatch[2];
   }
 
-  return { renderPct, frameText, youtubeVideoId, youtubePublishAt };
+  return { liveStage: null, renderPct, frameText, youtubeVideoId, youtubePublishAt };
 }
 
 function computeStatusFromSteps(run, steps, parsed) {
@@ -73,11 +120,24 @@ function computeStatusFromSteps(run, steps, parsed) {
   }
 
   if (renderStep?.status === 'in_progress') {
-    const pct = parsed.renderPct ?? 2;
+    if (parsed.liveStage === 'sfx') {
+      return {
+        stage: 'rendering',
+        progress: 100,
+        label: 'Rendering SFX audio track…',
+      };
+    }
+    if (parsed.liveStage === 'encoding') {
+      return {
+        stage: 'rendering',
+        progress: 100,
+        label: 'Encoding MP4 with FFmpeg…',
+      };
+    }
     return {
       stage: 'rendering',
-      progress: pct,
-      label: parsed.frameText ? `Rendering · ${parsed.frameText}` : 'Rendering frames…',
+      progress: parsed.renderPct ?? 0,
+      label: parsed.frameText ? `Rendering · ${parsed.frameText}` : 'Starting frame render…',
     };
   }
 
@@ -185,18 +245,28 @@ export default async function handler(req, res) {
           // Non-fatal
         }
 
-        // Fetch job logs when rendering or completed (to extract frame % and YouTube video ID)
-        let parsed = { renderPct: null, frameText: null, youtubeVideoId: null, youtubePublishAt: null };
-        const shouldReadLogs =
-          jobId &&
-          (run.status === 'completed' ||
-            steps.some(
-              (s) =>
-                (s.name?.includes('Render deterministic MP4') || s.name?.includes('Publish to YouTube')) &&
-                (s.status === 'in_progress' || s.status === 'completed')
-            ));
+        // Live progress: read Check Run while job is running (GitHub REST /logs returns 404 until completion)
+        let parsed = {
+          liveStage: null,
+          renderPct: null,
+          frameText: null,
+          youtubeVideoId: null,
+          youtubePublishAt: null,
+        };
+        const isRendering = steps.some(
+          (s) => s.name?.includes('Render deterministic MP4') && s.status === 'in_progress'
+        );
 
-        if (shouldReadLogs) {
+        if (isRendering) {
+          const checkName = `CubeCanvas Progress | ${projectId} | ${batchId}`;
+          const live = await fetchLiveProgressFromCheckRun(base, run.head_sha, checkName, cfg.token);
+          if (live) {
+            parsed = { ...parsed, ...live };
+          }
+        }
+
+        // Once the run completes, GitHub's REST logs endpoint becomes available for exact YouTube video ID & frame total
+        if (jobId && run.status === 'completed') {
           try {
             const logRes = await fetch(`${base}/actions/jobs/${jobId}/logs`, {
               headers: ghHeaders(cfg.token),
@@ -204,12 +274,11 @@ export default async function handler(req, res) {
             });
             if (logRes.ok) {
               const rawLog = await logRes.text();
-              // Only parse last 160 KB for speed
               const tail = rawLog.length > 160000 ? rawLog.slice(-160000) : rawLog;
               parsed = parseProgressFromLog(tail);
             }
           } catch {
-            // Non-fatal: GitHub occasionally returns transient log errors during active writes
+            // Non-fatal
           }
         }
 
