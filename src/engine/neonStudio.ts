@@ -180,9 +180,13 @@ export function createMicroBumpTexture(size = 256, seed = 8123, repeat = 1): THR
  * Creates wide, smooth, creamy softbox reflections across rounded ABS bevels and satin stickers
  * (no harsh ceiling grid lines or artificial neon box seams like generic RoomEnvironment).
  */
-export function buildNeonPbrEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+export function buildNeonPbrEnvironment(
+  renderer: THREE.WebGLRenderer,
+  options?: { bright?: boolean }
+): THREE.Texture {
+  const bright = Boolean(options?.bright);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color('#232730');
+  envScene.background = new THREE.Color(bright ? '#383F4D' : '#232730');
 
   const disposableGeos: THREE.BufferGeometry[] = [];
   const disposableMats: THREE.Material[] = [];
@@ -208,32 +212,43 @@ export function buildNeonPbrEnvironment(renderer: THREE.WebGLRenderer): THREE.Te
 
   // Large curved overhead diffuser dome tint (even ambient skylight bounce)
   const domeGeo = new THREE.SphereGeometry(28, 32, 20);
-  const domeMat = new THREE.MeshBasicMaterial({ color: '#3A3F4B', side: THREE.BackSide });
+  const domeMat = new THREE.MeshBasicMaterial({
+    color: bright ? '#566073' : '#3A3F4B',
+    side: THREE.BackSide,
+  });
   envScene.add(new THREE.Mesh(domeGeo, domeMat));
   disposableGeos.push(domeGeo);
   disposableMats.push(domeMat);
 
   // Neutral dark-mid studio floor bounce so undersides stay grounded, not blown white
-  addPanel(46, 46, [0, -10, 0], [0, 0, 0], '#262930', 0.85);
+  addPanel(46, 46, [0, -10, 0], [0, 0, 0], bright ? '#383D47' : '#262930', bright ? 1.15 : 0.85);
 
   // Broad overhead scrim / silk (gives creamy continuous reflection across top mosaic bevels)
-  addPanel(20, 14, [-1.5, 16, 2.5], [0, 0, 0], '#FFFDF8', 2.1);
+  addPanel(20, 14, [-1.5, 16, 2.5], [0, 0, 0], '#FFFDF8', bright ? 3.8 : 2.1);
 
   // Primary warm softbox key (right-front 45° matching directional key light)
-  addPanel(14, 10, [13, 9, 10], [0, 0, 0], '#FFF6E8', 2.8);
+  addPanel(14, 10, [13, 9, 10], [0, 0, 0], '#FFF8ED', bright ? 4.8 : 2.8);
 
   // Secondary soft cool fill softbox (left side keeping shadows luminous & colored)
-  addPanel(16, 11, [-15, 7, 8], [0, 0, 0], '#DCE9FF', 1.35);
+  addPanel(16, 11, [-15, 7, 8], [0, 0, 0], '#E6F0FF', bright ? 2.5 : 1.35);
 
-  // Rear left rim strip (crisp subtle edge catch separating dark satin tray/cubies from sweep)
-  addPanel(14, 3.2, [-9, 7.5, -13], [0, 0, 0], '#EBF3FF', 2.4);
+  // Rear left rim strip (crisp bright white edge catch outlining rounded metallic corners)
+  addPanel(14, 3.2, [-9, 7.5, -13], [0, 0, 0], '#F4F9FF', bright ? 4.6 : 2.4);
 
   // Rear right subtle hair/edge strip (balanced bevel sculpting on back-right corners)
-  addPanel(12, 2.8, [10, 6.8, -13], [0, 0, 0], '#FFF4E4', 1.65);
+  addPanel(12, 2.8, [10, 6.8, -13], [0, 0, 0], '#FFF7EA', bright ? 3.4 : 1.65);
+
+  if (bright) {
+    // Crisp high side accent strips to trace sleek white highlights across metallic rounded cubie corners
+    addPanel(16, 2.2, [14, 11.5, -1], [0, 0, 0], '#FFFFFF', 3.6);
+    addPanel(16, 2.2, [-14, 11.5, -1], [0, 0, 0], '#F2F7FF', 3.0);
+    // Low front edge card to outline front-facing metallic rims cleanly
+    addPanel(18, 2.6, [0, 8.2, 14], [0, 0, 0], '#FFFFFF', 2.4);
+  }
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
-  const envRT = pmrem.fromScene(envScene, 0.055);
+  const envRT = pmrem.fromScene(envScene, bright ? 0.032 : 0.055);
   const envTex = envRT.texture;
 
   disposableGeos.forEach((g) => g.dispose());
@@ -753,21 +768,27 @@ export interface NeonLightingRig {
 export function setupNeonLightingRig(
   scene: THREE.Scene,
   allowShadows: boolean,
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  options?: { bright?: boolean }
 ): NeonLightingRig {
+  const bright = Boolean(options?.bright);
   const lights: THREE.Light[] = [];
 
   // Gentle ambient bounce (sky slightly cool, floor neutral-warm to prevent crushed undersides)
-  const hemi = new THREE.HemisphereLight('#F2F6FF', '#6B707B', 0.78);
+  const hemi = new THREE.HemisphereLight(
+    bright ? '#FFFFFF' : '#F2F6FF',
+    bright ? '#7B8290' : '#6B707B',
+    bright ? 0.9 : 0.78
+  );
   scene.add(hemi);
   lights.push(hemi);
 
   // Primary warm softbox Key light ~45° front-right casting soft studio shadows left & back
-  const keyLight = new THREE.DirectionalLight('#FFF6E8', 1.62);
+  const keyLight = new THREE.DirectionalLight(bright ? '#FFFBF2' : '#FFF6E8', bright ? 1.95 : 1.62);
   keyLight.position.set(6.6, 9.2, 4.4);
   keyLight.castShadow = allowShadows;
   keyLight.shadow.mapSize.set(2048, 2048);
-  keyLight.shadow.radius = 7.0;
+  keyLight.shadow.radius = bright ? 6.2 : 7.0;
   keyLight.shadow.blurSamples = 16;
   keyLight.shadow.camera.left = -6.8;
   keyLight.shadow.camera.right = 6.8;
@@ -777,24 +798,24 @@ export function setupNeonLightingRig(
   keyLight.shadow.camera.far = 26;
   keyLight.shadow.bias = -0.00025;
   keyLight.shadow.normalBias = 0.022;
-  keyLight.shadow.intensity = 0.56;
+  keyLight.shadow.intensity = bright ? 0.5 : 0.56;
   scene.add(keyLight);
   lights.push(keyLight);
 
-  // Subtle cool rear-left Rim light carving out beveled black edges & separating tray silhouette
-  const rimLight = new THREE.DirectionalLight('#E0EEFF', 0.78);
+  // Crisp cool rear-left Rim light carving out beveled black edges & glossy corner outlines
+  const rimLight = new THREE.DirectionalLight(bright ? '#F2F7FF' : '#E0EEFF', bright ? 1.55 : 0.78);
   rimLight.position.set(-5.8, 6.8, -6.2);
   scene.add(rimLight);
   lights.push(rimLight);
 
   // Soft low-ratio opposite Fill light so left cube faces stay dimensional and richly shaded
-  const fillLight = new THREE.DirectionalLight('#F4F7FC', 0.44);
+  const fillLight = new THREE.DirectionalLight(bright ? '#FFFFFF' : '#F4F7FC', bright ? 0.58 : 0.44);
   fillLight.position.set(-6.4, 4.8, 5.8);
   scene.add(fillLight);
   lights.push(fillLight);
 
   // Delicate low front bounce card so the dark charcoal front tray wall shows subtle molded form
-  const frontBounce = new THREE.DirectionalLight('#F5F7FC', 0.36);
+  const frontBounce = new THREE.DirectionalLight(bright ? '#FFFFFF' : '#F5F7FC', bright ? 0.46 : 0.36);
   frontBounce.position.set(0.6, 2.2, 10.5);
   scene.add(frontBounce);
   lights.push(frontBounce);
@@ -803,13 +824,13 @@ export function setupNeonLightingRig(
   if (!isSoftwareGl) {
     RectAreaLightUniformsLib.init();
 
-    const keySoftbox = new THREE.RectAreaLight('#FFF7EB', 2.4, 6.5, 4.8);
+    const keySoftbox = new THREE.RectAreaLight(bright ? '#FFFBF4' : '#FFF7EB', bright ? 4.4 : 2.4, 6.5, 4.8);
     keySoftbox.position.set(5.5, 6.2, 5.8);
     keySoftbox.lookAt(0, 0.7, 0);
     scene.add(keySoftbox);
     lights.push(keySoftbox);
 
-    const rimSoftbox = new THREE.RectAreaLight('#E6F0FF', 1.8, 7.5, 2.2);
+    const rimSoftbox = new THREE.RectAreaLight(bright ? '#F0F6FF' : '#E6F0FF', bright ? 3.5 : 1.8, 7.5, 2.2);
     rimSoftbox.position.set(-3.2, 4.8, -6.0);
     rimSoftbox.lookAt(0, 0.6, 0);
     scene.add(rimSoftbox);
@@ -927,28 +948,38 @@ function createNeonTrayWallGeometry(): THREE.BufferGeometry {
  * Dark satin molded-charcoal tray box for Neon with subtle micro-roughness texture
  * and soft interior wall-to-floor ambient occlusion gradient.
  */
-export function buildNeonTrayBox(castShadow = true): TrayBoxInstance {
+export function buildNeonTrayBox(
+  castShadow = true,
+  options?: { everestGloss?: boolean }
+): TrayBoxInstance {
+  const everestGloss = Boolean(options?.everestGloss);
   const group = new THREE.Group();
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
 
-  const trayRoughTex = createMicroRoughnessTexture(0.56, 0.14, 256, 5113, 3);
+  const trayRoughTex = createMicroRoughnessTexture(
+    everestGloss ? 0.36 : 0.56,
+    everestGloss ? 0.1 : 0.14,
+    256,
+    5113,
+    3
+  );
   const trayBumpTex = createMicroBumpTexture(256, 5199, 4);
   const frontAoTex = createTrayInnerHalfAoTexture('front', 256);
   const backAoTex = createTrayInnerHalfAoTexture('back', 256);
   textures.push(trayRoughTex, trayBumpTex, frontAoTex, backAoTex);
 
   const wallMat = new THREE.MeshPhysicalMaterial({
-    color: NEON_COLORS.trayWall,
-    roughness: 0.84, // Multiplied by trayRoughTex (~0.47 effective satin ABS)
+    color: everestGloss ? '#1D222B' : NEON_COLORS.trayWall,
+    roughness: everestGloss ? 0.58 : 0.84,
     roughnessMap: trayRoughTex,
     bumpMap: trayBumpTex,
-    bumpScale: 0.0011,
-    metalness: 0.03,
-    clearcoat: 0.2,
-    clearcoatRoughness: 0.34,
-    envMapIntensity: 1.08,
+    bumpScale: everestGloss ? 0.00065 : 0.0011,
+    metalness: everestGloss ? 0.32 : 0.03,
+    clearcoat: everestGloss ? 0.56 : 0.2,
+    clearcoatRoughness: everestGloss ? 0.2 : 0.34,
+    envMapIntensity: everestGloss ? 1.48 : 1.08,
   });
   const frontFloorMat = new THREE.MeshPhysicalMaterial({
     color: NEON_COLORS.trayFloor,
@@ -1035,53 +1066,90 @@ export interface NeonSharedCubeResources extends SharedCubeResources {
  * - Dark satin charcoal ABS body (shows soft bevel highlights, crisp seam separation, zero crushed black)
  * - Refined satin-gloss colored side stickers (controlled highlights, accurate pigment, zero wet chrome)
  */
-export function createNeonSharedCubeResources(): NeonSharedCubeResources {
-  const cubieGeo = new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 4, 0.028);
-  const stickerGeo = createStickerGeometry(CUBIE_SIZE * 0.855, 0.04, 0.0008, {
-    depth: 0.0003,
-    bevelSegments: 3,
-    bevelSize: 0.0042,
-    bevelThickness: 0.00035,
-    curveSegments: 8,
-  });
-  const topStickerGeo = createStickerGeometry(CUBIE_SIZE * 0.848, 0.042, 0.011, {
-    depth: 0.0065,
-    bevelSegments: 5,
-    bevelSize: 0.01,
-    bevelThickness: 0.0062,
-    curveSegments: 10,
-  });
+export function createNeonSharedCubeResources(
+  options?: { everestGloss?: boolean }
+): NeonSharedCubeResources {
+  const everestGloss = Boolean(options?.everestGloss);
 
-  const bodyRoughTex = createMicroRoughnessTexture(0.55, 0.14, 256, 7201, 2);
+  // Everest test: rounder ~14.5% corner curvature (0.046 vs legacy 0.028 / ~8.8%) with smoother bevel segments
+  const cubieGeo = everestGloss
+    ? new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 5, CUBIE_SIZE * 0.145)
+    : new RoundedBoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE, 4, 0.028);
+
+  const stickerGeo = everestGloss
+    ? createStickerGeometry(CUBIE_SIZE * 0.855, 0.054, 0.0009, {
+        depth: 0.0005,
+        bevelSegments: 4,
+        bevelSize: 0.006,
+        bevelThickness: 0.0007,
+        curveSegments: 10,
+      })
+    : createStickerGeometry(CUBIE_SIZE * 0.855, 0.04, 0.0008, {
+        depth: 0.0003,
+        bevelSegments: 3,
+        bevelSize: 0.0042,
+        bevelThickness: 0.00035,
+        curveSegments: 8,
+      });
+
+  const topStickerGeo = everestGloss
+    ? createStickerGeometry(CUBIE_SIZE * 0.848, 0.056, 0.0115, {
+        depth: 0.0068,
+        bevelSegments: 6,
+        bevelSize: 0.0125,
+        bevelThickness: 0.0072,
+        curveSegments: 12,
+      })
+    : createStickerGeometry(CUBIE_SIZE * 0.848, 0.042, 0.011, {
+        depth: 0.0065,
+        bevelSegments: 5,
+        bevelSize: 0.01,
+        bevelThickness: 0.0062,
+        curveSegments: 10,
+      });
+
+  const bodyRoughTex = createMicroRoughnessTexture(
+    everestGloss ? 0.24 : 0.55,
+    everestGloss ? 0.08 : 0.14,
+    256,
+    7201,
+    2
+  );
   const bodyBumpTex = createMicroBumpTexture(256, 7211, 3);
-  const stickerRoughTex = createMicroRoughnessTexture(0.42, 0.12, 256, 9403, 1);
+  const stickerRoughTex = createMicroRoughnessTexture(
+    everestGloss ? 0.22 : 0.42,
+    everestGloss ? 0.07 : 0.12,
+    256,
+    9403,
+    1
+  );
   const stickerBumpTex = createMicroBumpTexture(256, 9419, 1);
 
-  // Dark satin charcoal ABS speedcube frame
+  // Dark satin charcoal ABS (or glossy dark metallic obsidian on Everest so white corner outlines pop!)
   const plasticMat = new THREE.MeshPhysicalMaterial({
-    color: NEON_COLORS.plastic,
-    roughness: 0.88, // x bodyRoughTex (~0.48 effective roughness)
+    color: everestGloss ? '#181C24' : NEON_COLORS.plastic,
+    roughness: everestGloss ? 0.38 : 0.88,
     roughnessMap: bodyRoughTex,
     bumpMap: bodyBumpTex,
-    bumpScale: 0.00095,
-    metalness: 0.02,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.34,
-    envMapIntensity: 1.08,
+    bumpScale: everestGloss ? 0.0003 : 0.00095,
+    metalness: everestGloss ? 0.68 : 0.02,
+    clearcoat: everestGloss ? 0.94 : 0.18,
+    clearcoatRoughness: everestGloss ? 0.11 : 0.34,
+    envMapIntensity: everestGloss ? 1.95 : 1.08,
   });
 
-  // Semi-gloss injection-molded polymer side stickers
+  // Semi-gloss (or sleek glossy) injection-molded polymer side stickers
   const makeStickerMat = (hex: string) =>
     new THREE.MeshPhysicalMaterial({
       color: hex,
-      roughness: 0.9, // x stickerRoughTex (~0.38 effective satin-gloss)
+      roughness: everestGloss ? 0.56 : 0.9,
       roughnessMap: stickerRoughTex,
       bumpMap: stickerBumpTex,
-      bumpScale: 0.00075,
+      bumpScale: everestGloss ? 0.00035 : 0.00075,
       metalness: 0.0,
-      clearcoat: 0.2,
-      clearcoatRoughness: 0.34,
-      envMapIntensity: 0.78,
+      clearcoat: everestGloss ? 0.72 : 0.2,
+      clearcoatRoughness: everestGloss ? 0.14 : 0.34,
+      envMapIntensity: everestGloss ? 1.25 : 0.78,
     });
 
   const sideMats = {
@@ -1127,8 +1195,10 @@ export function buildNeonRubiksCube(
   maxAnisotropy: number,
   castShadow: boolean,
   colorSeed = 1337,
-  tilePx = 128
+  tilePx = 128,
+  options?: { everestGloss?: boolean }
 ): RubiksCubeInstance {
+  const everestGloss = Boolean(options?.everestGloss);
   const group = new THREE.Group();
   const cubies: THREE.Group[] = [];
   const localMaterials: THREE.Material[] = [];
@@ -1177,14 +1247,14 @@ export function buildNeonRubiksCube(
           );
           const mat = new THREE.MeshPhysicalMaterial({
             map: tex,
-            roughness: 0.88, // x stickerRoughTex (~0.37 satin photo tile finish)
+            roughness: everestGloss ? 0.58 : 0.88,
             roughnessMap: shared.stickerRoughTex,
             bumpMap: shared.stickerBumpTex,
-            bumpScale: 0.0006,
+            bumpScale: everestGloss ? 0.00028 : 0.0006,
             metalness: 0.0,
-            clearcoat: 0.2,
-            clearcoatRoughness: 0.34,
-            envMapIntensity: 0.62,
+            clearcoat: everestGloss ? 0.78 : 0.2,
+            clearcoatRoughness: everestGloss ? 0.12 : 0.34,
+            envMapIntensity: everestGloss ? 0.88 : 0.62,
           });
           localTextures.push(tex);
           localMaterials.push(mat);

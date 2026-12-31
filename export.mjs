@@ -15,14 +15,12 @@ function getArg(name, fallback = '') {
 }
 
 const PORTRAIT_PRESETS = {
-  '4k': { width: 2160, height: 3840, label: '4K', dpr: 2 },
   '1080p': { width: 1080, height: 1920, label: '1080p', dpr: 1 },
   '720p': { width: 720, height: 1280, label: '720p', dpr: 1 },
   '360p': { width: 360, height: 640, label: '360p', dpr: 1 },
 };
 
 const LANDSCAPE_PRESETS = {
-  '4k': { width: 3840, height: 2160, label: '4K', dpr: 2 },
   '1080p': { width: 1920, height: 1080, label: '1080p', dpr: 1 },
   '720p': { width: 1280, height: 720, label: '720p', dpr: 1 },
   '360p': { width: 640, height: 360, label: '360p', dpr: 1 },
@@ -34,7 +32,7 @@ const resolutionArg = getArg('resolution').toLowerCase();
 const legacyScale = getArg('scale');
 const motionBlurArg = getArg('motion-blur', 'false').toLowerCase();
 const motionBlur = motionBlurArg === 'true' || motionBlurArg === '1' || motionBlurArg === 'yes';
-const captureDpr = resolutionArg === '4k' ? 2 : 1;
+const captureDpr = 1;
 
 if (!projectId) {
   console.error('Error: --project="<project_id>" is required.');
@@ -319,9 +317,13 @@ async function run() {
       stageWidth !== nativePixelW || stageHeight !== nativePixelH
         ? ['-vf', `scale=${stageWidth}:${stageHeight}:flags=lanczos`]
         : [];
-    const crfValue = resolutionArg === '4k' ? '15' : resolutionArg === '1080p' ? '14' : '17';
+    const crfValue = resolutionArg === '1080p' ? '15' : '17';
+    const maxRateArgs =
+      resolutionArg === '1080p'
+        ? ['-level:v', '4.2', '-maxrate', '14M', '-bufsize', '28M']
+        : ['-level:v', '4.0', '-maxrate', '8M', '-bufsize', '16M'];
 
-    console.log(`[export] Encoding MP4 -> ${mp4Path} (CRF ${crfValue}, preset slow)`);
+    console.log(`[export] Encoding MP4 -> ${mp4Path} (CRF ${crfValue}, preset slow, player-safe bitrate)`);
     execFileSync(
       'ffmpeg',
       [
@@ -333,6 +335,7 @@ async function run() {
         '-c:v', 'libx264',
         '-pix_fmt', 'yuv420p',
         '-profile:v', 'high',
+        ...maxRateArgs,
         '-crf', crfValue,
         '-preset', 'slow',
         '-x264-params', 'aq-mode=3:aq-strength=0.9:deblock=-1,-1',

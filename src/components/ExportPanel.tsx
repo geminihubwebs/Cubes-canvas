@@ -60,10 +60,10 @@ export function ExportPanel({ item, sfxHitCount }: ExportPanelProps) {
         <div className="rounded-2xl border border-white/8 bg-[#07090F]/50 px-4 py-3">
           <div className="text-xs text-slate-400">Resolution</div>
           <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-white">
-            1080p / Native 4K
+            1080p Max
           </div>
           <div className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-400">
-            {item.width}×{item.height} · {item.width * 2}×{item.height * 2}
+            {item.width} × {item.height}
           </div>
         </div>
         <div className="rounded-2xl border border-white/8 bg-[#07090F]/50 px-4 py-3">
@@ -72,7 +72,7 @@ export function ExportPanel({ item, sfxHitCount }: ExportPanelProps) {
             MP4 · {item.width > item.height ? '16:9' : '9:16'}
           </div>
           <div className="mt-0.5 font-mono text-[11px] text-slate-400">
-            H.264 High · CRF 14–15
+            H.264 High · CRF 15 (≤14M)
           </div>
         </div>
         <div className="rounded-2xl border border-white/8 bg-[#07090F]/50 px-4 py-3">
@@ -127,7 +127,7 @@ export function ExportPanel({ item, sfxHitCount }: ExportPanelProps) {
               <li>Copy the full Project ID above using the copy button.</li>
               <li>Tap <strong className="text-white">Open GitHub Actions</strong> to open your repository Actions tab.</li>
               <li>Select <strong className="text-white">Export Video to MP4</strong> and click <strong className="text-white">Run workflow</strong>.</li>
-              <li>Paste the Project ID into <code className="font-mono text-xs text-[#FACC15]">project_id</code>, keep FPS at <strong className="text-white">60</strong>, pick <strong className="text-white">1080p</strong> or native <strong className="text-white">4K</strong> for <code className="font-mono text-xs text-[#FACC15]">resolution</code>, and leave <code className="font-mono text-xs text-[#FACC15]">motion_blur</code> at <strong className="text-white">false</strong> (or set <strong className="text-white">true</strong> for smoother fast spins).</li>
+              <li>Paste the Project ID into <code className="font-mono text-xs text-[#FACC15]">project_id</code>, keep FPS at <strong className="text-white">60</strong>, keep <code className="font-mono text-xs text-[#FACC15]">resolution</code> at <strong className="text-white">1080p</strong>, and leave <code className="font-mono text-xs text-[#FACC15]">motion_blur</code> at <strong className="text-white">false</strong> (or set <strong className="text-white">true</strong> for smoother fast spins).</li>
               <li>Once finished, download the rendered H.264 MP4 artifact (saved for 14 days).</li>
             </ol>
           </div>

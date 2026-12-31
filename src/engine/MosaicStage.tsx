@@ -266,6 +266,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     choreoRef.current = choreography;
 
     const isPrism = item.templateId === 'prism';
+    const isEverest = item.templateId === 'everest';
 
     const scene = new THREE.Scene();
     // Prism keeps deep open void visible straight through the cut-out trapdoor hole;
@@ -287,7 +288,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = isEverest ? 1.04 : 1.0;
 
     const computePixelRatio = () => {
       if (forceFullQuality) return Math.min(window.devicePixelRatio || 1, 2);
@@ -345,11 +346,13 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    // Shared photorealistic softbox PMREM environment & 3-point photographic lighting rig across ALL Shorts templates
-    const envTex = buildNeonPbrEnvironment(renderer);
+    // Shared photorealistic softbox PMREM environment & 3-point photographic lighting rig (Everest uses brighter look-dev test)
+    const envTex = buildNeonPbrEnvironment(renderer, { bright: isEverest });
     scene.environment = envTex;
-    scene.environmentIntensity = 0.72;
-    const neonLightingRig = setupNeonLightingRig(scene, allowShadows, isSoftwareGl);
+    scene.environmentIntensity = isEverest ? 1.08 : 0.72;
+    const neonLightingRig = setupNeonLightingRig(scene, allowShadows, isSoftwareGl, {
+      bright: isEverest,
+    });
 
     // Velvety matte-to-satin curved studio cyclorama (Prism keeps exact rectangular trapdoor cutout hole!)
     const studioEnv = buildNeonStudioEnvironment(item.backdrop, {
@@ -358,7 +361,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     scene.add(studioEnv.group);
 
     // Dark satin charcoal molded tray box seated flush at y = 0 with seamless interior AO
-    const tray = buildNeonTrayBox(allowShadows);
+    const tray = buildNeonTrayBox(allowShadows, { everestGloss: isEverest });
     // Rotate Prism's tray 90° so the LEFT and RIGHT trapdoor flaps swing downward
     if (isPrism) {
       tray.group.rotation.y = Math.PI / 2;
@@ -369,7 +372,7 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     const mosaicGroup = new THREE.Group();
     scene.add(mosaicGroup);
 
-    const shared = createNeonSharedCubeResources();
+    const shared = createNeonSharedCubeResources({ everestGloss: isEverest });
     const cubes: RubiksCubeInstance[] = [];
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
@@ -462,7 +465,8 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
               maxAniso,
               allowShadows,
               item.seed,
-              tilePx
+              tilePx,
+              { everestGloss: isEverest }
             );
             mosaicGroup.add(cube.group);
             cubes.push(cube);

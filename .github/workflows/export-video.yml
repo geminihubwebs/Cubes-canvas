@@ -16,13 +16,12 @@ on:
           - "60"
           - "30"
       resolution:
-        description: "Output resolution (4K = native 2160x3840 / 3840x2160, 1080p = 1080x1920 / 1920x1080)"
+        description: "Output resolution (1080p = 1080x1920 / 1920x1080, 720p, 360p)"
         required: true
         default: "1080p"
         type: choice
         options:
           - "1080p"
-          - "4K"
           - "720p"
           - "360p"
       motion_blur:
