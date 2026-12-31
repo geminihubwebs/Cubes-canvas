@@ -56,7 +56,7 @@ Every future video project is a standalone TypeScript file inside `src/projects/
 ### Automatic Guarantee on Every New Project (No Reminder Needed)
 - **Rolling cleanup rule:** Whenever creating a **new batch** of projects, **delete all previous project `.ts` files inside `src/projects/` and their images inside `public/projects/`** first (and unregister them from `src/projects/index.ts`) to keep the app and repo lightweight.
 - Always **assign/rotate the best-fitting template** (`everest`, `prism`, `swiss`, `neon`) automatically unless the user specifies one — never give two similar subjects (e.g., two portraits of the same person) the same template.
-- Always **pick a fresh complementary studio backdrop** sampled directly from the image colors.
+- Always **pick a fresh, bright, popping complementary studio backdrop** sampled directly from the image colors. **Never use brown or dull muddy dark shades** — stick to pure vivid colors or crisp light variants (e.g., yellow, light yellow, white, sky blue, light blue, normal blue, lemon, green, light green, mint, vivid orange) so the dark metallic tray and mosaic pop clearly.
 - Always **generate a unique random `seed`** so scramble/solve order, spiral/flip arrangement, and spin directions are freshly varied every time.
 - Always **verify real SFX audio cues attach automatically** (`compileChoreography(templateId, seed).sfxCues.length > 0`) and keep the project's `duration` synced exactly to its compiled choreography.
 
@@ -90,8 +90,9 @@ Whenever the user asks for their **daily 5 Shorts images** (or "give me 5 images
 5. **Trending & timely picks (NO generic fireworks!)**: Whenever recommending a **movie cover art / character** or **seasonal image**, check what is actually trending/in-season right now. **Never** write plain `"fireworks"` queries without a clear holiday/season label/theme — always name the specific celebration (e.g., `Happy New Year 2027 gold aesthetic square image` or `Merry Christmas tree cozy lights square image`) so Pinterest returns clear seasonal images with meaning/text.
 6. **Avoid repeats**: Skip characters or images already used recently.
 
-### Performance Insights (Updated Dec 29, 2026)
-- **Top breakout winners:** Country flags (**India Flag: 26k+**) and trending blockbuster posters (**Dune: Part Three: 22k+**) — include **1 flag** and **1 trending movie/pop-culture hit** frequently while continuing to rotate fresh genres.
+### Performance Insights & Variety Rule (Updated Dec 30, 2026)
+- **Randomize freely every day:** It is **not** compulsory to include a musician, painting, landmark, or flag in every batch. Shuffle unpredictably across the full genre pool so the channel stays fresh and tests new viral hits.
+- **Top breakout winners so far:** Country flags (**India Flag: 26k+**) and trending blockbuster posters (**Dune: Part Three: 22k+**).
 - **Strong baseline:** Christmas Market (4.3k), Dr. Doom (4k), Big Ben (4k), Statue of Liberty (1k+ same morning) with **50–70% stayed-to-watch** rates.
 
 ### High-Recognition Genre Pool (Rotate 5 Per Day)
