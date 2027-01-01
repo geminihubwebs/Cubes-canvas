@@ -84,8 +84,6 @@ export interface TemplateSpec {
   cameraBehavior: string;
   mockupImage: string;
   mockupLabel: string;
-  referenceVideo: string;
-  referenceFileName: string;
   backdrop: StudioBackdrop;
   defaultSeed: number;
   solveMoveCount: number;

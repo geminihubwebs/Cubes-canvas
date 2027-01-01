@@ -54,18 +54,22 @@ Every future video project is a standalone TypeScript file inside `src/projects/
    - Deleting a project later is simply removing its file from `src/projects/` and its line from `src/projects/index.ts`.
 
 ### Automatic Guarantee on Every New Project (No Reminder Needed)
-- **Rolling cleanup rule:** Whenever creating a **new batch** of projects, **delete all previous project `.ts` files inside `src/projects/` and their images inside `public/projects/`** first (and unregister them from `src/projects/index.ts`) to keep the app and repo lightweight.
-- Always **assign/rotate the best-fitting template** (`everest`, `prism`, `swiss`, `neon`) automatically unless the user specifies one — never give two similar subjects (e.g., two portraits of the same person) the same template.
+- **Daily 10-video Batch 1 + Batch 2 workflow:**
+  - **Batch 1 (`"generate project batch one"`):** Delete all previous project `.ts` files inside `src/projects/` and their images inside `public/projects/` (and clear `src/projects/index.ts`), create **5 fresh projects** (one each from Core Categories **1–5**) using template split **`Neon: 2, Everest: 1, Prism: 1, Swiss: 1`**, and **STOP and wait** for Batch 2.
+  - **Batch 2 (`"generate project batch two"`):** **Keep all 5 Batch 1 projects untouched**, verify which categories and templates Batch 1 already used, and create **5 more fresh projects** (one each from Core Categories **6–10**; during holiday months like December/January, **#11 Seasonal & Holiday** may randomly replace one slot) using **`Neon: 2, Everest: 1, Prism: 1, Swiss: 1`** so all **10 videos** sit together ready for one-click **Export & Publish**.
+- **Permanent 10-video template quota:** **`Neon: 4`, `Everest: 2`, `Prism: 2`, `Swiss: 2`** *(default; fast renders on Neon + balanced variety across all 4 looks — can also switch to `Neon: 3, Everest: 3, Prism: 2, Swiss: 2` anytime if requested)*. Always assign/rotate the best-fitting template inside those counts — never give two similar subjects the same template.
 - Always **pick a fresh, rich, popping complementary studio backdrop** matched to the artwork colors — **no shade is forced** (deep yellow, light yellow, emerald green, lemon green, deep forest green, royal blue, navy blue, dark blue, sky blue, vivid orange, white, etc. are all great whenever they make the mosaic and dark tray pop). Avoid muddy brown or dull washed-out tones.
-- **Automated 5-project workflow (when asked to generate 5 new projects):** Randomly pick 5 distinct categories from the genre pool with no bias toward any single genre, run `search_web` first for real-world visual references (exact colors, proportions, details), then generate crisp `1:1` mosaic-ready artwork via `generate_image` grounded in those references.
-- **Permanent flag composition rule:** Whenever generating a country flag, **always** show the full flag **hoisted on a silver/metal flagpole with a finial ball, naturally waving in the breeze against a bright blue sky with soft clouds** (never flat full-bleed graphics). Avoid repeating flags already done before (e.g., India, South Korea, Brazil, Japan).
+- **Reference-first AI image rule:** Run `search_web` first for real-world visual references (exact colors, proportions, details), then generate crisp `1:1` mosaic-ready artwork via `generate_image` grounded in those references.
+- **Permanent flag composition rule:** Whenever generating a country flag, **always** show the full flag **hoisted on a silver/metal flagpole with a finial ball, naturally waving in the breeze against a rich, saturated sky-blue sky with distinct soft white clouds (never a pure, pale, or washed-out white sky)** so white flag fabric and metallic poles pop sharply like the South Korea reference photo (never flat full-bleed graphics). Avoid repeating flags already done before (e.g., India, South Korea, Brazil, Japan).
+- **Flag background audio rule:** For country flags only, check for a strictly **public-domain instrumental national anthem** for that exact country (never vocals/spoken words, never another country's track). If no verified public-domain instrumental is available, use normal Rubik's cube SFX only.
 - **Framing rule (no forced close-ups):** Do **not** generate tight close-up crops unless strictly necessary — prefer balanced medium or full-subject shots with natural breathing room around the subject.
+- **Default export schedule:** **Custom date & time** set to the next upcoming **6:00 AM Nigerian time (`Africa/Lagos`, UTC+1)** (today if before 6:00 AM WAT, tomorrow if past 6:00 AM WAT) with **2 Hours** default spacing (`6 AM, 8 AM, 10 AM, 12 PM, 2 PM, 4 PM, 6 PM, 8 PM, 10 PM, 12 AM` WAT).
 - Always **generate a unique random `seed`** so scramble/solve order, spiral/flip arrangement, and spin directions are freshly varied every time.
 - Always **verify real SFX audio cues attach automatically** (`compileChoreography(templateId, seed).sfxCues.length > 0`) and keep the project's `duration` synced exactly to its compiled choreography.
 
 ## Standing Background Music Rule (All Projects With BGM)
 
-- **Mood matching**: Always choose or produce background music that matches the mood of the specific subject (character, flower, object, movie, or theme) featured in the mosaic.
+- **Mood matching**: Always choose or produce background music that matches the mood of the specific subject featured in the mosaic. For **Shorts**, most categories (cars, animals, sports, logos, landmarks, games, tech) stay **SFX-only**; **Flags** may use a verified **public-domain instrumental national anthem** (zero vocals, exact country only) when available.
 - **Volume balance**: Keep background music at **30%–40% volume relative to SFX** (`volume: 0.35` default when SFX are normalized around `1.0`) so pops, drops, and Rubik cranks stay crisp and prominent.
 - **Smooth fades**: Always apply a **3-second fade-in** at the start (`fadeInSec: 3`) and a **3-second fade-out** at the end (`fadeOutSec: 3`) in both live preview and offline MP4 exports.
 - **Local storage**: Save audio tracks locally under `public/music/` and attach them via the `bgm` field (`BgmTrackConfig`) on the template or project spec so live preview and GitHub Actions exports always stay offline-safe and frame-accurate.
@@ -82,39 +86,46 @@ Full research notes live in [`THUMBNAIL_STRATEGY.md`](./THUMBNAIL_STRATEGY.md). 
 - **Strict Non-Repetition Rule**: Whatever text appears inside the thumbnail **must never** be repeated verbatim in the YouTube title. Let the thumbnail spark curiosity visually and let the title expand on the story.
 - **Casual Human Copy**: Never mention internal studio counts (cube count or move count) in titles, captions, or descriptions unless explicitly requested.
 
-## Daily 5-Shorts Pinterest Image Search Workflow
+## Official 10 Daily Core Categories (+ 11th Holiday Bonus)
 
-Whenever the user asks for their **daily 5 Shorts images** (or "give me 5 images to search on Pinterest"):
+> **Food & Flowers are permanently removed.** Create **1 project per category every day** across **Batch 1 (Categories 1–5)** and **Batch 2 (Categories 6–10)**.
 
-1. **Always output 5 exact copy-ready Pinterest search queries** — formatted clearly so each query can be copied with one tap.
-2. **MANDATORY suffix rule**: Every single Pinterest search query **must end with `square image`** (no exceptions).
-3. **5 different genres per day**: Never give 5 of the same type in one day. Rotate cleanly across 5 distinct high-recognition categories so the channel feed stays fresh and exciting.
-4. **Mosaic readability rule (15×15 front tiles on 5×5 cubes)**: Prefer subjects that are **instantly recognizable in under 0.5 seconds** — centered close-ups, bold contrasting colors, clean silhouettes, and minimal background clutter. Avoid wide crowded scenes or tiny unreadable text.
-5. **Trending & timely picks (NO generic fireworks!)**: Whenever recommending a **movie cover art / character** or **seasonal image**, check what is actually trending/in-season right now. **Never** write plain `"fireworks"` queries without a clear holiday/season label/theme — always name the specific celebration (e.g., `Happy New Year 2027 gold aesthetic square image` or `Merry Christmas tree cozy lights square image`) so Pinterest returns clear seasonal images with meaning/text.
-6. **Avoid repeats**: Skip characters or images already used recently.
+### Batch 1 (Categories 1–5)
+1. **Movies, TV, Anime & Actors** — random pick from movie characters, anime characters, movie/anime posters, actors, or actresses.
+2. **Singers & Music Artists** — globally famous singers only (no album covers).
+3. **Classic Art & Famous Landmarks** — merged category: famous public art, classic paintings (*Mona Lisa*, *Starry Night*, *The Great Wave*), and world landmarks/public places (*Eiffel Tower*, *Grand Canyon*, *Big Ben*, *Pyramids*).
+4. **Supercars & Iconic Vehicles** — dramatic front or 3/4 shots (supercars, F1 cars, motorcycles, planes).
+5. **Flags & National Symbols** — always hoisted on a silver/metal flagpole waving against a **rich, saturated sky-blue sky with distinct soft white clouds (never pure/pale white sky)** so white flags and poles stand out cleanly; optional public-domain **instrumental** national anthem BGM (exact country only, zero vocals, otherwise SFX-only).
 
-### Performance Insights & Variety Rule (Updated Dec 30, 2026)
-- **Randomize freely every day:** It is **not** compulsory to include a musician, painting, landmark, or flag in every batch. Shuffle unpredictably across the full genre pool so the channel stays fresh and tests new viral hits.
+### Batch 2 (Categories 6–10)
+6. **App Icons & Iconic Logos** — clean recognizable icons and logos (e.g., ChatGPT, Snapchat, gaming/tech symbols).
+7. **Sports (Athletes, Clubs & Trophies)** — merged category: random pick from athletes (*Ronaldo*, *Messi*, *LeBron James*), team crests/logos (*Chelsea*, *Knicks*, etc.), or iconic trophies across football, basketball, baseball, etc.
+8. **Animals & Wildlife** — balanced medium/full-subject wildlife shots with natural breathing room (lion, tiger, panda, eagle, shark, etc.).
+9. **Video Game Characters & Icons** — recognizable game characters and emblems (e.g., Free Fire, GTA CJ/Lucia, classic icons).
+10. **Space, Science & Iconic Tech** — cosmic scenes, planets, black holes, rockets, nebulae, and iconic retro/modern tech (added as #10 to complete the daily 10; swap anytime).
+
+### Bonus Category #11 (Holiday Months Only)
+11. **Seasonal & Holiday Pictures** — **ignored on normal months.** Only included during holiday months/seasons (e.g., December, January New Year), when it may randomly rotate in alongside the core 10. Never use generic plain "fireworks" without a clear celebration theme.
+
+### Performance Insights
 - **Top breakout winners so far:** Country flags (**India Flag: 26k+**) and trending blockbuster posters (**Dune: Part Three: 22k+**).
 - **Strong baseline:** Christmas Market (4.3k), Dr. Doom (4k), Big Ben (4k), Statue of Liberty (1k+ same morning) with **50–70% stayed-to-watch** rates.
 
-### High-Recognition Genre Pool (Rotate 5 Per Day)
-- **Trending Movie / TV / Anime Characters** — iconic close-up faces, masks, helmets (e.g., superheroes, anime leads, Pixar/DreamWorks characters)
-- **Trending Movie Posters / Cover Art** — current viral box office & streaming hits with bold central artwork
-- **Singers & Music Artists** — globally famous singers, rappers, and icons in bold high-contrast close-up portraits
-- **Famous Public Art & Classic Paintings** — iconic artworks recognized worldwide (e.g., *Mona Lisa*, *The Starry Night*, *The Great Wave*, *Girl with a Pearl Earring*, *The Scream*)
-- **Supercars & Iconic Vehicles** — dramatic front or 3/4 studio shots (sports cars, F1 cars, motorcycles, planes)
-- **Flags & National Symbols** — bold geometric colors (read ultra-sharp on Rubik's cube tiles — proven breakout winner!)
-- **Famous Landmarks & Public Places** — Statue of Liberty, Grand Canyon, Eiffel Tower, Pyramids, Big Ben, Mount Fuji, Colosseum
-- **App Icons & Iconic Logos** — clean rounded icons & recognizable symbols (music, gaming, social, tech brands)
-- **Actors & Public Figures** — crisp high-contrast close-up portraits of globally famous faces & athletes
-- **Video Game Characters & Icons** — bold stylized characters and emblems
-- **Sports Icons, Crests & Trophies** — iconic trophies, balls, jerseys, club badges
-- **Animals & Wildlife** — bold symmetrical close-up portraits (lion, tiger, panda, eagle, shark, butterfly)
-- **Food, Flowers & Everyday Objects** — vibrant macro shots on clean backgrounds (rose, strawberry, donut, burger, camera)
-- **Seasonal & Holiday Pictures** — fireworks, New Year themes, winter cabin/snow, autumn maple leaf, Halloween pumpkin, beach sunset, cherry blossoms
+## Future Shorts Template Concept — Doubling Cubes (Saved, Not Built Yet)
 
-### Example Daily Query Format
-- `1.` `<Genre>` — `<exact query ending in square image>`
-- Always pick **1–2 bold crowd-pullers** (trending movie/character, singer, or celebrity), **1 crisp geometric icon/flag/logo**, **1 world landmark, classic art, or car/animal**, and **1 timely seasonal or wildcard visual**.
+> **Status:** Concept saved for future A/B testing after evaluating the current 4 templates (`Everest`, `Prism`, `Swiss`, `Neon`). **Do not build yet.**
+
+### Reference Mechanics Observed (`26.5s` screen recording, ~`16s` seamless loop)
+- **Setup:** Square beveled dark pedestal floating on a neutral grey vertical studio sweep (slightly tilted 3/4 view, gradually leveling out toward the final reveal).
+- **Power-of-2 doubling grid:** `1 → 2 → 4 → 8 → 16 → 32 → 64 → 128 → 256 → 512 → 1,024 → 2,048 → 4,096 → 8,192 → 16,384`, alternating X/Y subdivisions (`1×1 → 2×1 → 2×2 → 4×2 → 4×4 → … → 128×128`) so the grid footprint stays locked to the pedestal while pieces shrink and sharpen from abstract color blocks into the full image.
+- **Motion & loop:** Each doubling step bounces slightly off the dark glossy surface; at `16,384` the grid settles crisp and flat for the payoff hold, then fast motion-blurred **reverse-merges back down** (`16,384 → … → 512 → 4 → 2 → 1`) into a seamless loop.
+- **3-beat top text overlay:** Bold centered tabular counter + curiosity hook that switches across three beats (`1–128`: guess-the-subject + target count; `256–4,096`: mid-build suspense hook; `8,192–16,384`: counter turns accent yellow + payoff prompt).
+- **Exclusions:** Exclude creator handles, platform UI, watermarks, and human clips if ever built.
+
+### Proposed Original Cube Canvas Transformation (**Cubes, Not Marbles**)
+- **Hero → Micro-Cubes hybrid:** Start at **`1`** with a crisp beveled **3D Rubik's Cube** hovering over our signature matte-charcoal beveled tray (`#181C20`). Instead of organic marble mitosis, **cleave/slice** it cleanly along glowing seam planes (`1 → 2 → 4 → 8 → … → 4,096` or `16,384`) into **chamfered glossy flat-top micro-cubes** rendered via Three.js `InstancedMesh` (keeps colors razor-sharp at high counts and fast in headless exports; avoids muddying the image with tiny unreadable 3×3 stickers past `256`).
+- **Signature motion & look:** Alternate X/Y **slice-and-snap drops** with crisp hydraulic micro-bounces, subtle specular floor reflections, and a gentle vivid studio sweep matched to the artwork.
+- **Audio:** Pitched ASMR wooden/plastic **Rubik click → crisp ceramic snap → rapid cascade swoosh** synced to every power-of-2 split, landing in a resonant lock-in thud at the final reveal.
+- **Loop exit:** Fast magnetic reverse-collapse / re-stack back into the single hero Rubik's Cube so the loop starts clean on frame `0`.
+
 

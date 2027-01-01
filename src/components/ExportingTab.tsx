@@ -113,12 +113,13 @@ function formatScheduledTime(iso: string | null | undefined, isImmediateFirst: b
   }
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return iso;
-  return new Intl.DateTimeFormat(undefined, {
+  return `${new Intl.DateTimeFormat(undefined, {
+    timeZone: 'Africa/Lagos',
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(ts));
+  }).format(new Date(ts))} WAT`;
 }
 
 function shuffleIds(ids: string[]): string[] {
@@ -142,41 +143,55 @@ function getCopyForProject(project: ProjectSpec, copyIndex: CopyPresetIndex) {
   return { title, description };
 }
 
+// Africa/Lagos (Nigeria, WAT) is permanently UTC+1 with no DST.
+const LAGOS_OFFSET_MS = 60 * 60 * 1000;
+
+function getLagosNowParts() {
+  const shifted = new Date(Date.now() + LAGOS_OFFSET_MS);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth(),
+    day: shifted.getUTCDate(),
+    hour: shifted.getUTCHours(),
+  };
+}
+
 function getNextDays(count: number): Array<{ key: string; label: string; sub: string; year: number; month: number; day: number }> {
   const days = [];
-  const now = new Date();
-  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const { year, month, day } = getLagosNowParts();
   for (let i = 0; i < count; i++) {
-    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const d = new Date(Date.UTC(year, month, day + i, 12, 0, 0));
+    const y = d.getUTCFullYear();
+    const m = d.getUTCMonth();
+    const dt = d.getUTCDate();
+    const key = `${y}-${String(m + 1).padStart(2, '0')}-${String(dt).padStart(2, '0')}`;
     const label =
       i === 0
         ? 'Today'
         : i === 1
           ? 'Tomorrow'
-          : new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(d);
-    const sub = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(d);
+          : new Intl.DateTimeFormat(undefined, { timeZone: 'Africa/Lagos', weekday: 'short' }).format(d);
+    const sub = new Intl.DateTimeFormat(undefined, { timeZone: 'Africa/Lagos', month: 'short', day: 'numeric' }).format(d);
     days.push({
       key,
       label,
       sub,
-      year: d.getFullYear(),
-      month: d.getMonth(),
-      day: d.getDate(),
+      year: y,
+      month: m,
+      day: dt,
     });
   }
   return days;
 }
 
 function buildDefaultCustomDateTime() {
-  // Default custom time to next clean hour (+1h rounded to :00)
-  const d = new Date(Date.now() + 60 * 60 * 1000);
-  d.setMinutes(0, 0, 0);
-  const hour24 = d.getHours();
-  const ampm: 'AM' | 'PM' = hour24 >= 12 ? 'PM' : 'AM';
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return { dateKey, hour12, minute: 0, ampm };
+  // Default to the closest upcoming 6:00 AM Nigerian time (WAT, UTC+1):
+  // Today 6:00 AM WAT if current Lagos time is before 6:00 AM; otherwise tomorrow 6:00 AM WAT.
+  const { year, month, day, hour } = getLagosNowParts();
+  const addDays = hour < 6 ? 0 : 1;
+  const target = new Date(Date.UTC(year, month, day + addDays, 12, 0, 0));
+  const dateKey = `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, '0')}-${String(target.getUTCDate()).padStart(2, '0')}`;
+  return { dateKey, hour12: 6, minute: 0, ampm: 'AM' as const };
 }
 
 function combineDateTimeMs(dateKey: string, hour12: number, minute: number, ampm: 'AM' | 'PM'): number {
@@ -184,16 +199,18 @@ function combineDateTimeMs(dateKey: string, hour12: number, minute: number, ampm
   if (!y || !m || !d) return NaN;
   let hour24 = hour12 % 12;
   if (ampm === 'PM') hour24 += 12;
-  return new Date(y, m - 1, d, hour24, minute, 0, 0).getTime();
+  // Convert wall-clock Nigerian time (UTC+1 / WAT) to exact UTC epoch milliseconds
+  return Date.UTC(y, m - 1, d, hour24 - 1, minute, 0, 0);
 }
 
 function formatCompactSchedule(ms: number): string {
-  return new Intl.DateTimeFormat(undefined, {
+  return `${new Intl.DateTimeFormat(undefined, {
+    timeZone: 'Africa/Lagos',
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(ms));
+  }).format(new Date(ms))} WAT`;
 }
 
 export function ExportingTab() {
@@ -215,7 +232,7 @@ export function ExportingTab() {
   const [motionBlur, setMotionBlur] = useState(false);
   const [publishMode, setPublishMode] = useState<PublishMode>('publish');
   const [gapHours, setGapHours] = useState<ScheduleGapHours>(2);
-  const [firstPostMode, setFirstPostMode] = useState<FirstPostMode>('after-1m');
+  const [firstPostMode, setFirstPostMode] = useState<FirstPostMode>('custom');
   const [firstPostDropdownOpen, setFirstPostDropdownOpen] = useState(false);
   const [customDateKey, setCustomDateKey] = useState(() => buildDefaultCustomDateTime().dateKey);
   const [customHour12, setCustomHour12] = useState(() => buildDefaultCustomDateTime().hour12);

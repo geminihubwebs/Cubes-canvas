@@ -18,8 +18,6 @@ export const TEMPLATES: TemplateSpec[] = [
     cameraBehavior: 'Locked high-angle front-elevated view',
     mockupImage: '/mockups/minions.jpg',
     mockupLabel: 'Minions',
-    referenceVideo: '/refs/everest-ref.mp4',
-    referenceFileName: 'everest-ref.mp4',
     backdrop: {
       name: 'Studio Yellow Sweep',
       topHex: '#C8A20E',
@@ -55,8 +53,6 @@ export const TEMPLATES: TemplateSpec[] = [
     cameraBehavior: 'Dynamic tilt-up from low angle to overhead & return',
     mockupImage: '/mockups/kung-fu-panda.jpg',
     mockupLabel: 'Kung Fu Panda',
-    referenceVideo: '/refs/prism-ref.mp4',
-    referenceFileName: 'prism-ref.mp4',
     backdrop: {
       name: 'Glossy Black Studio',
       topHex: '#0F1218',
@@ -91,8 +87,6 @@ export const TEMPLATES: TemplateSpec[] = [
     cameraBehavior: 'Locked high-angle front-elevated view',
     mockupImage: '/mockups/spider-man.jpg',
     mockupLabel: 'Spider-Man',
-    referenceVideo: '/refs/swiss-ref.mp4',
-    referenceFileName: 'swiss-ref.mp4',
     backdrop: {
       name: 'Studio Red Sweep',
       topHex: '#7A1818',
@@ -128,8 +122,6 @@ export const TEMPLATES: TemplateSpec[] = [
     cameraBehavior: 'Locked high-angle front-elevated view',
     mockupImage: '/mockups/penguins.jpg',
     mockupLabel: 'Penguins of Madagascar',
-    referenceVideo: '/refs/neon-ref.mp4',
-    referenceFileName: 'neon-ref.mp4',
     backdrop: {
       name: 'Studio White Sweep',
       topHex: '#B8C0CA',
@@ -164,8 +156,6 @@ export const TEMPLATES: TemplateSpec[] = [
     cameraBehavior: 'Behind-to-front sweep, bottom-to-top climb, dynamic 3/4 portrait showcase',
     mockupImage: '/mockups/iron-man-longform.jpg',
     mockupLabel: 'Iron Man',
-    referenceVideo: '',
-    referenceFileName: '',
     backdrop: {
       name: 'Dark Red Studio Cove',
       topHex: '#4A0909',

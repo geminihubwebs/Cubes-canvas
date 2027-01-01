@@ -15,7 +15,6 @@ import {
   Play,
   Plus,
   ShieldCheck,
-  Video,
 } from 'lucide-react';
 import { TEMPLATES, templateToPlayable } from '../templates';
 import { PROJECTS } from '../projects';
@@ -484,7 +483,6 @@ export function VaultView({
   const filteredTemplates = TEMPLATES.filter((t) => t.format === templateSubTab);
   const shortsCount = TEMPLATES.filter((t) => t.format === 'shorts').length;
   const longFormCount = TEMPLATES.filter((t) => t.format === 'long-form').length;
-  const referenceTemplates = TEMPLATES.filter((t) => Boolean(t.referenceVideo));
 
   const toggleAssetDetail = (
     key: 'mosaic' | 'tray' | 'studio' | 'atlasStand' | 'atlasEasel' | 'atlasStudio'
@@ -592,12 +590,12 @@ export function VaultView({
                   <span>Images</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums text-white">
-                    {activeProjectImages.length} project · 4 refs
+                    {activeProjectImages.length} active
                   </span>
                 </div>
                 <h2 className="mt-3 font-display text-2xl font-bold text-white">Images</h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                  Active project artwork library plus inline HTML5 players for all four saved reference videos to compare against each template.
+                  Active project artwork library synced automatically from your project registry.
                 </p>
               </div>
               <button
@@ -937,45 +935,6 @@ export function VaultView({
                 ))}
               </div>
             )}
-          </section>
-
-          <section className="space-y-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Video className="h-4 w-4 text-[#FACC15]" />
-                <h2 className="font-display text-xl font-bold text-white">Reference Videos</h2>
-              </div>
-              <span className="font-mono text-xs text-slate-400">{referenceTemplates.length} local MP4s</span>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              {referenceTemplates.map((tpl) => (
-                <article key={tpl.id} className="glass-card overflow-hidden rounded-[24px] p-4 space-y-3">
-                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-black aspect-[9/16] max-h-[420px] mx-auto w-full">
-                    <video
-                      src={tpl.referenceVideo}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      className="h-full w-full object-contain bg-black"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 px-1">
-                    <div>
-                      <h3 className="font-display text-base font-bold text-white">{tpl.name}</h3>
-                      <p className="font-mono text-xs text-[#38BDF8]">{tpl.referenceFileName}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenInActive(templateToPlayable(tpl))}
-                      className="rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:border-[#FACC15]/60 hover:bg-[#FACC15] hover:text-[#07090F] whitespace-nowrap cursor-pointer"
-                    >
-                      Compare Live
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
           </section>
         </div>
       )}

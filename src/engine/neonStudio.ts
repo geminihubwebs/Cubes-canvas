@@ -767,14 +767,15 @@ export function setupNeonLightingRig(
   isSoftwareGl: boolean
 ): NeonLightingRig {
   const lights: THREE.Light[] = [];
+  const lightScale = 0.9025; // 95% of previous 95% lighting scale
 
   // Gentle ambient bounce (lower so real cast shadows inside the tray read dark & clear)
-  const hemi = new THREE.HemisphereLight('#F8FBFF', '#585F6B', 0.48);
+  const hemi = new THREE.HemisphereLight('#F8FBFF', '#585F6B', 0.48 * lightScale);
   scene.add(hemi);
   lights.push(hemi);
 
   // Primary warm softbox Key light casting clear directional shadows onto tray floor, walls, and neighboring cubes
-  const keyLight = new THREE.DirectionalLight('#FFFBF0', 2.25);
+  const keyLight = new THREE.DirectionalLight('#FFFBF0', 2.25 * lightScale);
   keyLight.position.set(7.2, 8.2, 4.8);
   keyLight.castShadow = allowShadows;
   keyLight.shadow.mapSize.set(2048, 2048);
@@ -793,19 +794,19 @@ export function setupNeonLightingRig(
   lights.push(keyLight);
 
   // Crisp cool rear-left Rim light carving out beveled black edges & glossy white corner outlines
-  const rimLight = new THREE.DirectionalLight('#F2F7FF', 1.28);
+  const rimLight = new THREE.DirectionalLight('#F2F7FF', 1.28 * lightScale);
   rimLight.position.set(-5.8, 6.8, -6.2);
   scene.add(rimLight);
   lights.push(rimLight);
 
   // Controlled opposite Fill light (low enough to keep cast shadows rich & legible)
-  const fillLight = new THREE.DirectionalLight('#F8FAFF', 0.28);
+  const fillLight = new THREE.DirectionalLight('#F8FAFF', 0.28 * lightScale);
   fillLight.position.set(-6.4, 4.8, 5.8);
   scene.add(fillLight);
   lights.push(fillLight);
 
   // Subtle low front bounce card revealing the dark front tray wall without washing interior shadows
-  const frontBounce = new THREE.DirectionalLight('#F8FAFF', 0.24);
+  const frontBounce = new THREE.DirectionalLight('#F8FAFF', 0.24 * lightScale);
   frontBounce.position.set(0.6, 2.2, 10.5);
   scene.add(frontBounce);
   lights.push(frontBounce);
@@ -814,13 +815,13 @@ export function setupNeonLightingRig(
   if (!isSoftwareGl) {
     RectAreaLightUniformsLib.init();
 
-    const keySoftbox = new THREE.RectAreaLight('#FFFBF4', 3.2, 6.5, 4.8);
+    const keySoftbox = new THREE.RectAreaLight('#FFFBF4', 3.2 * lightScale, 6.5, 4.8);
     keySoftbox.position.set(5.5, 6.2, 5.8);
     keySoftbox.lookAt(0, 0.7, 0);
     scene.add(keySoftbox);
     lights.push(keySoftbox);
 
-    const rimSoftbox = new THREE.RectAreaLight('#F0F6FF', 2.8, 7.5, 2.2);
+    const rimSoftbox = new THREE.RectAreaLight('#F0F6FF', 2.8 * lightScale, 7.5, 2.2);
     rimSoftbox.position.set(-3.2, 4.8, -6.0);
     rimSoftbox.lookAt(0, 0.6, 0);
     scene.add(rimSoftbox);
@@ -1192,14 +1193,15 @@ export function buildNeonRubiksCube(
           );
           const mat = new THREE.MeshPhysicalMaterial({
             map: tex,
-            roughness: 0.58,
+            // Top image sticker glossiness trimmed another 5% (95% of previous finish)
+            roughness: 0.64,
             roughnessMap: shared.stickerRoughTex,
             bumpMap: shared.stickerBumpTex,
             bumpScale: 0.00028,
             metalness: 0.0,
-            clearcoat: 0.78,
-            clearcoatRoughness: 0.12,
-            envMapIntensity: 0.68,
+            clearcoat: 0.665,
+            clearcoatRoughness: 0.15,
+            envMapIntensity: 0.58,
           });
           localTextures.push(tex);
           localMaterials.push(mat);

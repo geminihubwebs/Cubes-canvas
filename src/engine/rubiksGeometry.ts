@@ -105,6 +105,57 @@ export function createStickerGeometry(
   return geo;
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Subtle highlight-safe pre-calibration applied ONLY when copying pixels onto the
+ * flat top cube sticker tiles. Deepens and preserves bright pastel colors (e.g., airy
+ * blue skies, pale mint/lemon-green backdrops) so studio lighting + ACES Filmic tone
+ * mapping don't wash them out toward white, while leaving pure whites and deep darks
+ * virtually unchanged.
+ */
+function applyHighlightSafeTileCalibration(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number
+): void {
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const d = imgData.data;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i] / 255;
+    const g = d[i + 1] / 255;
+    const b = d[i + 2] / 255;
+
+    const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
+    const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
+    const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+    // Gate strictly to bright chromatic pixels so neutral whites & rich darks stay untouched
+    const brightWeight = smoothstep(0.32, 0.92, lum) * smoothstep(0.03, 0.20, sat);
+    if (brightWeight <= 0.001) continue;
+
+    // Gently lower luminance ceiling & boost chroma only on low/medium-saturation pastels
+    const pastelBoostMask = 1 - smoothstep(0.45, 0.85, sat);
+    const targetLum = lum * (1 - 0.19 * brightWeight);
+    const satBoost = 1 + 0.36 * brightWeight * pastelBoostMask;
+
+    const nr = targetLum + (r - lum) * satBoost;
+    const ng = targetLum + (g - lum) * satBoost;
+    const nb = targetLum + (b - lum) * satBoost;
+
+    d[i] = Math.round(Math.max(0, Math.min(1, nr)) * 255);
+    d[i + 1] = Math.round(Math.max(0, Math.min(1, ng)) * 255);
+    d[i + 2] = Math.round(Math.max(0, Math.min(1, nb)) * 255);
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
 /**
  * Slices a source image into a crisp 15x15 grid of high-res CanvasTextures or returns a single texture
  * plus per-tile UV transform helper (for instant GPU batching and crispness).
@@ -128,6 +179,7 @@ export function createTopStickerTexture(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(baseCanvas, sx, sy, srcSize, srcSize, 0, 0, tilePx, tilePx);
+  applyHighlightSafeTileCalibration(ctx, tilePx, tilePx);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

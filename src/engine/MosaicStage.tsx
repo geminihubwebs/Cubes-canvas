@@ -345,10 +345,10 @@ export const MosaicStage = forwardRef<MosaicStageHandle, MosaicStageProps>(funct
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    // Unified studio softbox PMREM environment & photographic lighting rig with crisp cast shadows
+    // Unified studio softbox PMREM environment & photographic lighting rig (scaled to 95% again -> 0.9025)
     const envTex = buildNeonPbrEnvironment(renderer);
     scene.environment = envTex;
-    scene.environmentIntensity = 0.82;
+    scene.environmentIntensity = 0.74;
     const neonLightingRig = setupNeonLightingRig(scene, allowShadows, isSoftwareGl);
 
     // Velvety matte-to-satin curved studio cyclorama (Prism keeps exact rectangular trapdoor cutout hole!)
