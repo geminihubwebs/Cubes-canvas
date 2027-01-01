@@ -20,6 +20,7 @@ import { getTemplateById } from '../templates';
 import type { ProjectSpec } from '../types/studio';
 
 const BATCH_STORAGE_KEY = 'cube-canvas-export-batch-v1';
+const DISMISSED_BATCH_KEY = 'cube-canvas-dismissed-batch-v1';
 
 type RenderFps = '60' | '30';
 type RenderResolution = '1080p' | '720p' | '360p';
@@ -200,6 +201,9 @@ export function ExportingTab() {
   const [activeBatch, setActiveBatch] = useState<SavedBatch | null>(() =>
     typeof window !== 'undefined' ? loadValidSavedBatch() : null
   );
+  const [isDiscoveringBatch, setIsDiscoveringBatch] = useState<boolean>(
+    () => typeof window !== 'undefined' && !loadValidSavedBatch()
+  );
   const [activeVideoIndex, setActiveVideoIndex] = useState(0);
   const [statusByProject, setStatusByProject] = useState<Record<string, JobLiveStatus>>({});
   const [pollError, setPollError] = useState<string | null>(null);
@@ -239,6 +243,7 @@ export function ExportingTab() {
   });
 
   const pollTimerRef = useRef<number | null>(null);
+  const justResetRef = useRef(false);
 
   // Check whether Vercel GitHub environment variables are configured
   useEffect(() => {
@@ -271,6 +276,102 @@ export function ExportingTab() {
       cancelled = true;
     };
   }, []);
+
+  // Auto-recover active (or latest finished) batch directly from GitHub Actions
+  // whenever localStorage is empty/cleared or opened on a different browser/device.
+  useEffect(() => {
+    if (activeBatch) {
+      setIsDiscoveringBatch(false);
+      return;
+    }
+    if (justResetRef.current) {
+      justResetRef.current = false;
+      setIsDiscoveringBatch(false);
+      return;
+    }
+
+    let cancelled = false;
+    const projectIdsParam = PROJECTS.map((p) => p.id).join(',');
+    let dismissedBatchId = '';
+    try {
+      dismissedBatchId = window.localStorage.getItem(DISMISSED_BATCH_KEY) || '';
+    } catch {
+      dismissedBatchId = '';
+    }
+
+    if (!projectIdsParam) {
+      setIsDiscoveringBatch(false);
+      return;
+    }
+
+    setIsDiscoveringBatch(true);
+    fetch(
+      `/api/github/status?discover=1&projectIds=${encodeURIComponent(projectIdsParam)}${
+        dismissedBatchId ? `&dismissedBatchId=${encodeURIComponent(dismissedBatchId)}` : ''
+      }`
+    )
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return res.json().catch(() => null);
+      })
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.ok && data?.foundBatch && data?.batchId && Array.isArray(data?.items) && data.items.length > 0) {
+          const items = data.items as JobLiveStatus[];
+          const jobs: BatchJobMeta[] = items.map((item, idx) => {
+            const project = PROJECTS.find((p) => p.id === item.projectId);
+            const tpl = project ? getTemplateById(project.templateId) : null;
+            return {
+              projectId: item.projectId,
+              orderIndex: idx,
+              title: project?.title || item.projectId,
+              imageUrl: project?.imageUrl || '',
+              templateName: tpl?.name || 'Template',
+              isImmediateFirst: false,
+              plannedPublishAt: item.youtubePublishAt || '',
+              dispatchOk: true,
+            };
+          });
+
+          const recovered: SavedBatch = {
+            batchId: String(data.batchId),
+            createdAt: typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString(),
+            fps: '60',
+            resolution: '1080p',
+            motionBlur: false,
+            publishMode: 'publish',
+            gapHours: 2,
+            copyIndex: 0,
+            jobs,
+          };
+
+          const statusMap: Record<string, JobLiveStatus> = {};
+          for (const item of items) {
+            statusMap[item.projectId] = item;
+          }
+
+          try {
+            window.localStorage.setItem(BATCH_STORAGE_KEY, JSON.stringify(recovered));
+          } catch {
+            // Ignore quota errors
+          }
+
+          setStatusByProject(statusMap);
+          setActiveVideoIndex(0);
+          setActiveBatch(recovered);
+        }
+      })
+      .catch(() => {
+        // Non-fatal: fall through cleanly to View 1
+      })
+      .finally(() => {
+        if (!cancelled) setIsDiscoveringBatch(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeBatch]);
 
   // Poll GitHub Actions status while an active batch has unfinished jobs
   const pollBatchStatus = useCallback(async (batch: SavedBatch) => {
@@ -443,6 +544,7 @@ export function ExportingTab() {
       };
 
       try {
+        window.localStorage.removeItem(DISMISSED_BATCH_KEY);
         window.localStorage.setItem(BATCH_STORAGE_KEY, JSON.stringify(saved));
       } catch {
         // Ignore storage quota errors
@@ -459,7 +561,11 @@ export function ExportingTab() {
   };
 
   const handleResetBatch = () => {
+    justResetRef.current = true;
     try {
+      if (activeBatch?.batchId) {
+        window.localStorage.setItem(DISMISSED_BATCH_KEY, activeBatch.batchId);
+      }
       window.localStorage.removeItem(BATCH_STORAGE_KEY);
     } catch {
       // Ignore storage access errors
@@ -694,6 +800,16 @@ export function ExportingTab() {
           <RotateCcw className="h-3.5 w-3.5" />
           <span>New Batch / Reset</span>
         </button>
+      </div>
+    );
+  }
+
+  // Checking GitHub Actions for an existing active/recent batch for current projects
+  if (isDiscoveringBatch) {
+    return (
+      <div className="glass-card flex items-center justify-center gap-3 rounded-[28px] px-5 py-10 text-xs font-semibold text-slate-300">
+        <Loader2 className="h-4 w-4 animate-spin text-[#38BDF8]" />
+        <span>Checking active GitHub exports…</span>
       </div>
     );
   }

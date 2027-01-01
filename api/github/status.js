@@ -165,6 +165,62 @@ function computeStatusFromSteps(run, steps, parsed) {
   };
 }
 
+function parseRunTitle(displayTitle) {
+  const match = String(displayTitle || '').match(/^CubeCanvas\s*\|\s*([^|]+?)\s*\|\s*(.+)$/);
+  if (!match) return null;
+  return {
+    projectId: match[1].trim(),
+    batchId: match[2].trim(),
+  };
+}
+
+function pickDiscoveredBatch(allRuns, allowedSet, dismissedBatchId) {
+  // Group runs matching the current PROJECTS by batchId
+  const groups = new Map();
+  for (const run of allRuns) {
+    const parsed = parseRunTitle(run.display_title || run.name);
+    if (!parsed) continue;
+    if (!allowedSet.has(parsed.projectId)) continue;
+    if (parsed.batchId === 'manual') continue;
+
+    if (!groups.has(parsed.batchId)) {
+      groups.set(parsed.batchId, {
+        batchId: parsed.batchId,
+        runsByProject: new Map(),
+        hasActive: false,
+        newestAt: 0,
+        oldestAt: Infinity,
+      });
+    }
+    const g = groups.get(parsed.batchId);
+    // Keep newest run per projectId in this batch
+    if (!g.runsByProject.has(parsed.projectId)) {
+      g.runsByProject.set(parsed.projectId, run);
+    }
+    const createdMs = Date.parse(run.created_at || '') || 0;
+    if (createdMs > g.newestAt) g.newestAt = createdMs;
+    if (createdMs > 0 && createdMs < g.oldestAt) g.oldestAt = createdMs;
+    if (run.status === 'queued' || run.status === 'in_progress' || run.status === 'waiting') {
+      g.hasActive = true;
+    }
+  }
+
+  const allGroups = [...groups.values()];
+  if (allGroups.length === 0) return null;
+
+  // Priority 1: newest batch that is still actively running or queued (even if user previously dismissed an older batch)
+  const activeGroups = allGroups
+    .filter((g) => g.hasActive)
+    .sort((a, b) => b.newestAt - a.newestAt);
+  if (activeGroups.length > 0) return activeGroups[0];
+
+  // Priority 2: newest completed batch for current PROJECTS unless explicitly dismissed by "New Batch / Reset"
+  const finishedGroups = allGroups
+    .filter((g) => !dismissedBatchId || g.batchId !== dismissedBatchId)
+    .sort((a, b) => b.newestAt - a.newestAt);
+  return finishedGroups[0] || null;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return sendJson(res, 405, { error: 'Method not allowed' });
@@ -179,7 +235,9 @@ export default async function handler(req, res) {
   }
 
   const url = new URL(req.url || '/', 'http://localhost');
-  const batchId = (url.searchParams.get('batchId') || '').trim();
+  const discoverMode = url.searchParams.get('discover') === '1';
+  const dismissedBatchId = (url.searchParams.get('dismissedBatchId') || '').trim();
+  const requestedBatchId = (url.searchParams.get('batchId') || '').trim();
   const projectIdsRaw = (url.searchParams.get('projectIds') || '').trim();
   const projectIds = projectIdsRaw
     .split(',')
@@ -187,17 +245,17 @@ export default async function handler(req, res) {
     .filter(Boolean)
     .slice(0, 12);
 
-  if (!batchId || projectIds.length === 0) {
+  if ((!discoverMode && !requestedBatchId) || projectIds.length === 0) {
     return sendJson(res, 400, { error: 'Missing batchId or projectIds.' });
   }
 
   const base = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`;
 
   try {
-    const runsRes = await fetch(
-      `${base}/actions/workflows/${encodeURIComponent(cfg.workflowFile)}/runs?per_page=30&branch=${encodeURIComponent(cfg.branch)}`,
-      { headers: ghHeaders(cfg.token) }
-    );
+    const runsUrl = discoverMode
+      ? `${base}/actions/workflows/${encodeURIComponent(cfg.workflowFile)}/runs?per_page=50`
+      : `${base}/actions/workflows/${encodeURIComponent(cfg.workflowFile)}/runs?per_page=50`;
+    const runsRes = await fetch(runsUrl, { headers: ghHeaders(cfg.token) });
     if (!runsRes.ok) {
       const errText = await runsRes.text().catch(() => '');
       return sendJson(res, 502, { error: `GitHub runs fetch failed (HTTP ${runsRes.status}): ${errText.slice(0, 180)}` });
@@ -205,10 +263,35 @@ export default async function handler(req, res) {
     const runsData = await runsRes.json();
     const allRuns = Array.isArray(runsData?.workflow_runs) ? runsData.workflow_runs : [];
 
+    let resolvedBatchId = requestedBatchId;
+    let resolvedProjectIds = projectIds;
+    let discovered = false;
+    let discoveredCreatedAt = null;
+    let discoveredRunMap = null;
+
+    if (discoverMode) {
+      const allowedSet = new Set(projectIds);
+      const picked = pickDiscoveredBatch(allRuns, allowedSet, dismissedBatchId);
+      if (!picked) {
+        return sendJson(res, 200, { ok: true, foundBatch: false, batchId: null, items: [] });
+      }
+      discovered = true;
+      resolvedBatchId = picked.batchId;
+      // Preserve caller's project order so Video 1..N stays deterministic
+      resolvedProjectIds = projectIds.filter((id) => picked.runsByProject.has(id));
+      discoveredCreatedAt =
+        picked.oldestAt !== Infinity
+          ? new Date(picked.oldestAt).toISOString()
+          : new Date(picked.newestAt || Date.now()).toISOString();
+      discoveredRunMap = picked.runsByProject;
+    }
+
     const items = await Promise.all(
-      projectIds.map(async (projectId) => {
-        const expectedTitle = `CubeCanvas | ${projectId} | ${batchId}`;
-        const run = allRuns.find((r) => String(r.display_title || r.name || '') === expectedTitle);
+      resolvedProjectIds.map(async (projectId) => {
+        const expectedTitle = `CubeCanvas | ${projectId} | ${resolvedBatchId}`;
+        const run = discoveredRunMap
+          ? discoveredRunMap.get(projectId)
+          : allRuns.find((r) => String(r.display_title || r.name || '') === expectedTitle);
 
         if (!run) {
           return {
@@ -258,7 +341,7 @@ export default async function handler(req, res) {
         );
 
         if (isRendering) {
-          const checkName = `CubeCanvas Progress | ${projectId} | ${batchId}`;
+          const checkName = `CubeCanvas Progress | ${projectId} | ${resolvedBatchId}`;
           const live = await fetchLiveProgressFromCheckRun(base, run.head_sha, checkName, cfg.token);
           if (live) {
             parsed = { ...parsed, ...live };
@@ -325,7 +408,15 @@ export default async function handler(req, res) {
       })
     );
 
-    return sendJson(res, 200, { ok: true, batchId, items });
+    return sendJson(res, 200, {
+      ok: true,
+      foundBatch: true,
+      discovered,
+      createdAt: discoveredCreatedAt,
+      batchId: resolvedBatchId,
+      projectIds: resolvedProjectIds,
+      items,
+    });
   } catch (err) {
     return sendJson(res, 502, { error: err?.message || 'Failed to poll GitHub status.' });
   }
