@@ -4,9 +4,12 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
   Download,
   ExternalLink,
   Loader2,
+  Minus,
+  Plus,
   Rocket,
   RotateCcw,
   Sparkles,
@@ -22,6 +25,7 @@ type RenderFps = '60' | '30';
 type RenderResolution = '1080p' | '720p' | '360p';
 type PublishMode = 'publish' | 'export-only';
 type ScheduleGapHours = 1 | 2 | 3;
+type FirstPostMode = 'after-1m' | 'custom';
 type CopyPresetIndex = 0 | 1 | 2;
 
 type RunStage =
@@ -137,6 +141,60 @@ function getCopyForProject(project: ProjectSpec, copyIndex: CopyPresetIndex) {
   return { title, description };
 }
 
+function getNextDays(count: number): Array<{ key: string; label: string; sub: string; year: number; month: number; day: number }> {
+  const days = [];
+  const now = new Date();
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (let i = 0; i < count; i++) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const label =
+      i === 0
+        ? 'Today'
+        : i === 1
+          ? 'Tomorrow'
+          : new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(d);
+    const sub = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(d);
+    days.push({
+      key,
+      label,
+      sub,
+      year: d.getFullYear(),
+      month: d.getMonth(),
+      day: d.getDate(),
+    });
+  }
+  return days;
+}
+
+function buildDefaultCustomDateTime() {
+  // Default custom time to next clean hour (+1h rounded to :00)
+  const d = new Date(Date.now() + 60 * 60 * 1000);
+  d.setMinutes(0, 0, 0);
+  const hour24 = d.getHours();
+  const ampm: 'AM' | 'PM' = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { dateKey, hour12, minute: 0, ampm };
+}
+
+function combineDateTimeMs(dateKey: string, hour12: number, minute: number, ampm: 'AM' | 'PM'): number {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  if (!y || !m || !d) return NaN;
+  let hour24 = hour12 % 12;
+  if (ampm === 'PM') hour24 += 12;
+  return new Date(y, m - 1, d, hour24, minute, 0, 0).getTime();
+}
+
+function formatCompactSchedule(ms: number): string {
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(ms));
+}
+
 export function ExportingTab() {
   // Active batch persisted minimally so progress survives reloads, auto-clears when PROJECTS change
   const [activeBatch, setActiveBatch] = useState<SavedBatch | null>(() =>
@@ -153,7 +211,23 @@ export function ExportingTab() {
   const [motionBlur, setMotionBlur] = useState(false);
   const [publishMode, setPublishMode] = useState<PublishMode>('publish');
   const [gapHours, setGapHours] = useState<ScheduleGapHours>(2);
+  const [firstPostMode, setFirstPostMode] = useState<FirstPostMode>('after-1m');
+  const [firstPostDropdownOpen, setFirstPostDropdownOpen] = useState(false);
+  const [customDateKey, setCustomDateKey] = useState(() => buildDefaultCustomDateTime().dateKey);
+  const [customHour12, setCustomHour12] = useState(() => buildDefaultCustomDateTime().hour12);
+  const [customMinute, setCustomMinute] = useState(() => buildDefaultCustomDateTime().minute);
+  const [customAmPm, setCustomAmPm] = useState<'AM' | 'PM'>(() => buildDefaultCustomDateTime().ampm);
   const [copyIndex, setCopyIndex] = useState<CopyPresetIndex>(0);
+
+  const dateOptions = useMemo(() => getNextDays(14), []);
+  const customPublishMs = useMemo(
+    () => combineDateTimeMs(customDateKey, customHour12, customMinute, customAmPm),
+    [customDateKey, customHour12, customMinute, customAmPm]
+  );
+  const isCustomTimeTooSoon =
+    publishMode === 'publish' &&
+    firstPostMode === 'custom' &&
+    (!Number.isFinite(customPublishMs) || customPublishMs < Date.now() + 2 * 60 * 1000);
 
   const [isDispatching, setIsDispatching] = useState(false);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
@@ -273,24 +347,35 @@ export function ExportingTab() {
   const handleStartBatch = async () => {
     if (selectedIds.length === 0 || isDispatching) return;
 
+    if (publishMode === 'publish' && firstPostMode === 'custom') {
+      if (!Number.isFinite(customPublishMs) || customPublishMs < Date.now() + 2 * 60 * 1000) {
+        setFirstPostDropdownOpen(true);
+        setDispatchError('Choose a first-video publish time at least 2 minutes from now.');
+        return;
+      }
+    }
+
     setDispatchError(null);
+    setFirstPostDropdownOpen(false);
     setIsDispatching(true);
 
     const batchId = `cc_${Date.now().toString(36)}`;
     const orderedIds = publishMode === 'publish' ? shuffleIds(selectedIds) : [...selectedIds];
     const startMs = Date.now();
-    // Base buffer (~12 min) after the first immediate video so spaced jobs never collide with render time
-    const firstScheduleAnchorMs = startMs + 12 * 60 * 1000;
+    // Custom mode anchors Video 1 to the exact picked timestamp and spaces subsequent videos from it.
+    // Default "After 1 min" mode lets Video 1 post ~1 min after export finishes and anchors the rest from a 12-min render buffer.
+    const isCustomStart = publishMode === 'publish' && firstPostMode === 'custom';
+    const anchorMs = isCustomStart ? customPublishMs : startMs + 12 * 60 * 1000;
 
     const payloadJobs = orderedIds.map((projectId, idx) => {
       const project = PROJECTS.find((p) => p.id === projectId)!;
       const copy = getCopyForProject(project, copyIndex);
-      const isImmediateFirst = publishMode === 'publish' && idx === 0;
+      const isImmediateFirst = publishMode === 'publish' && !isCustomStart && idx === 0;
       const publishAt =
         publishMode === 'publish'
           ? isImmediateFirst
             ? '' // GitHub uploader sets this to finishTime + ~1 min
-            : new Date(firstScheduleAnchorMs + idx * gapHours * 3600 * 1000).toISOString()
+            : new Date(anchorMs + idx * gapHours * 3600 * 1000).toISOString()
           : '';
 
       return {
@@ -809,6 +894,218 @@ export function ExportingTab() {
 
         {publishMode === 'publish' && (
           <div className="space-y-4 pt-1">
+            {/* Custom First Video Publish Time dropdown */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-slate-400">First Video Publish Time</div>
+              <button
+                type="button"
+                onClick={() => setFirstPostDropdownOpen((prev) => !prev)}
+                className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition-all cursor-pointer ${
+                  firstPostDropdownOpen
+                    ? 'border-[#38BDF8]/60 bg-[#0B1222]/90 shadow-[0_0_0_1px_rgba(56,189,248,0.25)]'
+                    : isCustomTimeTooSoon
+                      ? 'border-amber-400/50 bg-[#07090F]/75'
+                      : 'border-white/12 bg-[#07090F]/75 hover:border-white/25'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <CalendarClock className="h-4 w-4 shrink-0 text-[#38BDF8]" />
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-bold text-white">
+                      {firstPostMode === 'after-1m'
+                        ? 'After 1 minute'
+                        : Number.isFinite(customPublishMs)
+                          ? formatCompactSchedule(customPublishMs)
+                          : 'Pick date & time'}
+                    </div>
+                    <div className="truncate text-[11px] text-slate-400">
+                      {firstPostMode === 'after-1m'
+                        ? 'Posts automatically right after export finishes'
+                        : 'Scheduled start — later videos follow from this time'}
+                    </div>
+                  </div>
+                </div>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                    firstPostDropdownOpen ? 'rotate-180 text-[#38BDF8]' : ''
+                  }`}
+                />
+              </button>
+
+              {firstPostDropdownOpen && (
+                <div className="rounded-2xl border border-white/14 bg-[#0B1222]/95 p-4 shadow-[0_18px_40px_rgba(0,0,0,0.45)] space-y-4">
+                  {/* Mode toggle */}
+                  <div className="flex items-center gap-1 rounded-full border border-white/10 bg-[#07090F]/80 p-1">
+                    {(
+                      [
+                        { id: 'after-1m', label: 'After 1 min' },
+                        { id: 'custom', label: 'Custom date & time' },
+                      ] as Array<{ id: FirstPostMode; label: string }>
+                    ).map((opt) => {
+                      const active = firstPostMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setFirstPostMode(opt.id);
+                            setDispatchError(null);
+                            if (opt.id === 'after-1m') {
+                              setFirstPostDropdownOpen(false);
+                            }
+                          }}
+                          className={`flex-1 rounded-full py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            active ? 'bg-[#38BDF8] text-[#07090F]' : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {firstPostMode === 'custom' && (
+                    <div className="space-y-4">
+                      {/* Horizontal date chips */}
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-semibold text-slate-400">Date</div>
+                        <div className="flex w-full items-center gap-2 overflow-x-auto pb-1 no-scrollbar flex-nowrap">
+                          {dateOptions.map((d) => {
+                            const active = customDateKey === d.key;
+                            return (
+                              <button
+                                key={d.key}
+                                type="button"
+                                onClick={() => setCustomDateKey(d.key)}
+                                className={`flex flex-col items-center rounded-2xl border px-3.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                                  active
+                                    ? 'border-[#38BDF8] bg-[#38BDF8]/18 text-white shadow-[0_0_0_1px_rgba(56,189,248,0.28)]'
+                                    : 'border-white/10 bg-[#07090F]/60 text-slate-300 hover:border-white/25 hover:text-white'
+                                }`}
+                              >
+                                <span className="text-[11px] font-bold">{d.label}</span>
+                                <span className="text-[10px] text-slate-400">{d.sub}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Custom Hour / Minute / AM-PM controls */}
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-semibold text-slate-400">Time</div>
+                        <div className="flex items-center justify-between gap-2">
+                          {/* Hour stepper */}
+                          <div className="flex flex-1 items-center justify-between rounded-2xl border border-white/10 bg-[#07090F]/75 px-2 py-2">
+                            <button
+                              type="button"
+                              aria-label="Decrease hour"
+                              onClick={() => setCustomHour12((h) => (h === 1 ? 12 : h - 1))}
+                              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/8 text-slate-200 hover:bg-white/15 cursor-pointer"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="font-mono text-base font-bold text-white tabular-nums">
+                              {String(customHour12).padStart(2, '0')}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Increase hour"
+                              onClick={() => setCustomHour12((h) => (h === 12 ? 1 : h + 1))}
+                              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/8 text-slate-200 hover:bg-white/15 cursor-pointer"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          <span className="font-mono text-lg font-bold text-slate-500">:</span>
+
+                          {/* Minute stepper (5-min steps) */}
+                          <div className="flex flex-1 items-center justify-between rounded-2xl border border-white/10 bg-[#07090F]/75 px-2 py-2">
+                            <button
+                              type="button"
+                              aria-label="Decrease minutes"
+                              onClick={() => setCustomMinute((m) => (m === 0 ? 55 : m - 5))}
+                              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/8 text-slate-200 hover:bg-white/15 cursor-pointer"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="font-mono text-base font-bold text-white tabular-nums">
+                              {String(customMinute).padStart(2, '0')}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Increase minutes"
+                              onClick={() => setCustomMinute((m) => (m >= 55 ? 0 : m + 5))}
+                              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/8 text-slate-200 hover:bg-white/15 cursor-pointer"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          {/* AM / PM toggle */}
+                          <div className="flex flex-col gap-1 rounded-2xl border border-white/10 bg-[#07090F]/75 p-1">
+                            {(['AM', 'PM'] as const).map((period) => {
+                              const active = customAmPm === period;
+                              return (
+                                <button
+                                  key={period}
+                                  type="button"
+                                  onClick={() => setCustomAmPm(period)}
+                                  className={`rounded-xl px-2.5 py-1 text-[10px] font-bold transition-colors cursor-pointer ${
+                                    active ? 'bg-[#FACC15] text-[#07090F]' : 'text-slate-400 hover:text-white'
+                                  }`}
+                                >
+                                  {period}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Quick minute presets */}
+                        <div className="flex items-center gap-1.5">
+                          {[0, 15, 30, 45].map((minVal) => {
+                            const active = customMinute === minVal;
+                            return (
+                              <button
+                                key={minVal}
+                                type="button"
+                                onClick={() => setCustomMinute(minVal)}
+                                className={`flex-1 rounded-full py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-white text-[#07090F]'
+                                    : 'border border-white/10 bg-[#07090F]/55 text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                :{String(minVal).padStart(2, '0')}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {isCustomTimeTooSoon && (
+                        <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                          <span>Pick a time at least 2 minutes from now.</span>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={isCustomTimeTooSoon}
+                        onClick={() => setFirstPostDropdownOpen(false)}
+                        className="w-full rounded-full bg-white/12 py-2.5 text-xs font-bold text-white transition-colors hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Horizontally scrollable schedule gap selector (1h, 2h default, 3h) */}
             <div className="space-y-2">
               <div className="text-xs font-semibold text-slate-400">Spacing Between Posts</div>
@@ -832,8 +1129,28 @@ export function ExportingTab() {
                 })}
               </div>
               <p className="text-[11px] leading-relaxed text-slate-400">
-                1 random video posts ~1 min after export finishes; the rest schedule every {gapHours}{' '}
-                {gapHours === 1 ? 'hour' : 'hours'} automatically.
+                {firstPostMode === 'after-1m' ? (
+                  <>
+                    1 random video posts ~1 min after export finishes; the remaining videos schedule every{' '}
+                    {gapHours} {gapHours === 1 ? 'hour' : 'hours'} after that.
+                  </>
+                ) : Number.isFinite(customPublishMs) ? (
+                  <>
+                    Video 1 posts <span className="font-semibold text-slate-200">{formatCompactSchedule(customPublishMs)}</span>
+                    {selectedIds.length > 1 && (
+                      <>
+                        ; Video 2 follows at{' '}
+                        <span className="font-semibold text-slate-200">
+                          {formatCompactSchedule(customPublishMs + gapHours * 3600 * 1000)}
+                        </span>
+                        {selectedIds.length > 2 ? `, then every ${gapHours}h` : ''}
+                      </>
+                    )}
+                    .
+                  </>
+                ) : (
+                  'Pick a start date and time for Video 1.'
+                )}
               </p>
             </div>
 
@@ -875,7 +1192,7 @@ export function ExportingTab() {
       {/* Wide fully rounded final CTA button */}
       <button
         type="button"
-        disabled={selectedIds.length === 0 || isDispatching}
+        disabled={selectedIds.length === 0 || isDispatching || isCustomTimeTooSoon}
         onClick={handleStartBatch}
         className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] py-4 text-sm font-bold text-white shadow-[0_10px_28px_rgba(37,99,235,0.35)] transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
       >
