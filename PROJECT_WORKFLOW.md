@@ -57,10 +57,12 @@ Every future video project is a standalone TypeScript file inside `src/projects/
 - **Daily 10-video Batch 1 + Batch 2 workflow:**
   - **Batch 1 (`"generate project batch one"`):** Delete all previous project `.ts` files inside `src/projects/` and their images inside `public/projects/` (and clear `src/projects/index.ts`), create **5 fresh projects** (one each from Core Categories **1–5**) using template split **`Neon: 2, Everest: 1, Prism: 1, Swiss: 1`**, and **STOP and wait** for Batch 2.
   - **Batch 2 (`"generate project batch two"`):** **Keep all 5 Batch 1 projects untouched**, verify which categories and templates Batch 1 already used, and create **5 more fresh projects** (one each from Core Categories **6–10**; during holiday months like December/January, **#11 Seasonal & Holiday** may randomly replace one slot) using **`Neon: 2, Everest: 1, Prism: 1, Swiss: 1`** so all **10 videos** sit together ready for one-click **Export & Publish**.
-- **Permanent 10-video template quota:** **`Neon: 4`, `Everest: 2`, `Prism: 2`, `Swiss: 2`** *(default; fast renders on Neon + balanced variety across all 4 looks — can also switch to `Neon: 3, Everest: 3, Prism: 2, Swiss: 2` anytime if requested)*. Always assign/rotate the best-fitting template inside those counts — never give two similar subjects the same template.
+- **Permanent 10-video template quota:** **`Neon: 4`, `Everest: 2`, `Prism: 2`, `Swiss: 2`** *(default; fast renders on Neon + balanced variety across all 4 looks — can also switch to `Neon: 3, Everest: 3, Prism: 2, Swiss: 2` anytime if requested)*. Always assign/rotate the best-fitting template inside those counts.
+- **NO real human beings / NO Singers / NO Actors:** **Singers & Music Artists is permanently scrapped** and replaced by a **2nd Flag slot** (every 10-video daily set has **2 Flags**; templates may be the same or different). In Movies/TV/Anime, show **fictional characters in-character/in-costume, anime/cartoon characters, or posters only** — never standalone real actors or real people.
 - Always **pick a fresh, rich, popping complementary studio backdrop** matched to the artwork colors — **no shade is forced** (deep yellow, light yellow, emerald green, lemon green, deep forest green, royal blue, navy blue, dark blue, sky blue, vivid orange, white, etc. are all great whenever they make the mosaic and dark tray pop). Avoid muddy brown or dull washed-out tones.
-- **Reference-first AI image rule:** Run `search_web` first for real-world visual references (exact colors, proportions, details), then generate crisp `1:1` mosaic-ready artwork via `generate_image` grounded in those references.
-- **Permanent flag composition rule:** Whenever generating a country flag, **always** show the full flag **hoisted on a silver/metal flagpole with a finial ball, naturally waving in the breeze against a rich, saturated sky-blue sky with distinct soft white clouds (never a pure, pale, or washed-out white sky)** so white flag fabric and metallic poles pop sharply like the South Korea reference photo (never flat full-bleed graphics). Avoid repeating flags already done before (e.g., India, South Korea, Brazil, Japan).
+- **Brand-color matching rule for App Icons & Logos:** Always match the studio background to the **app/brand's real official color palette** (e.g., **YouTube** → clean white or deep charcoal/black, **never** blue; **Spotify** → deep emerald/dark charcoal; **Snapchat** → yellow).
+- **Strict photorealistic image rule:** Run `search_web` first for real-world visual references (exact colors, proportions, details), then generate **ultra-realistic, photographic `1:1` mosaic-ready artwork** via `generate_image`. **Never** generate pixel art, line art, painterly/stylized illustrations, or obvious AI-generated art.
+- **Permanent flag composition rule:** Whenever generating a country flag, **always** show the full flag **hoisted on a silver/metal flagpole with a finial ball, naturally waving in the breeze against a rich, saturated sky-blue sky with distinct soft white clouds (never a pure, pale, or washed-out white sky)** so white flag fabric and metallic poles pop sharply like the South Korea reference photo (never flat full-bleed graphics). Avoid repeating flags already done before (e.g., India, South Korea, Brazil, Japan, Mexico, UK).
 - **Flag background audio rule:** For country flags only, check for a strictly **public-domain instrumental national anthem** for that exact country (never vocals/spoken words, never another country's track). If no verified public-domain instrumental is available, use normal Rubik's cube SFX only.
 - **Framing rule (no forced close-ups):** Do **not** generate tight close-up crops unless strictly necessary — prefer balanced medium or full-subject shots with natural breathing room around the subject.
 - **Default export schedule:** **Custom date & time** set to the next upcoming **6:00 AM Nigerian time (`Africa/Lagos`, UTC+1)** (today if before 6:00 AM WAT, tomorrow if past 6:00 AM WAT) with **2 Hours** default spacing (`6 AM, 8 AM, 10 AM, 12 PM, 2 PM, 4 PM, 6 PM, 8 PM, 10 PM, 12 AM` WAT).
@@ -88,21 +90,21 @@ Full research notes live in [`THUMBNAIL_STRATEGY.md`](./THUMBNAIL_STRATEGY.md). 
 
 ## Official 10 Daily Core Categories (+ 11th Holiday Bonus)
 
-> **Food & Flowers are permanently removed.** Create **1 project per category every day** across **Batch 1 (Categories 1–5)** and **Batch 2 (Categories 6–10)**.
+> **Food, Flowers, Singers/Musicians, and real human actors are permanently removed.** Create **1 project per category every day** across **Batch 1 (Categories 1–5)** and **Batch 2 (Categories 6–10)**. Every daily 10-video set includes **2 distinct Flags**.
 
 ### Batch 1 (Categories 1–5)
-1. **Movies, TV, Anime & Actors** — random pick from movie characters, anime characters, movie/anime posters, actors, or actresses.
-2. **Singers & Music Artists** — globally famous singers only (no album covers).
-3. **Classic Art & Famous Landmarks** — merged category: famous public art, classic paintings (*Mona Lisa*, *Starry Night*, *The Great Wave*), and world landmarks/public places (*Eiffel Tower*, *Grand Canyon*, *Big Ben*, *Pyramids*).
-4. **Supercars & Iconic Vehicles** — dramatic front or 3/4 shots (supercars, F1 cars, motorcycles, planes).
-5. **Flags & National Symbols** — always hoisted on a silver/metal flagpole waving against a **rich, saturated sky-blue sky with distinct soft white clouds (never pure/pale white sky)** so white flags and poles stand out cleanly; optional public-domain **instrumental** national anthem BGM (exact country only, zero vocals, otherwise SFX-only).
+1. **Movies, TV, Anime & Cartoons (Characters Only)** — fictional movie characters (in-costume/in-character only, e.g., Iron Man suit, Godzilla), anime/cartoon characters, or movie/anime posters. **NO real actors or real people.**
+2. **Flags & National Symbols — Slot A** — hoisted on a silver/metal flagpole waving against a **rich, saturated sky-blue sky with distinct soft white clouds (never pure/pale white sky)**; optional public-domain **instrumental** national anthem BGM (exact country only, zero vocals, otherwise SFX-only).
+3. **Classic Art & Famous Landmarks** — merged category: famous public art, classic paintings (*Mona Lisa*, *Starry Night*, *The Great Wave*), and world landmarks/public places (*Eiffel Tower*, *Taj Mahal*, *Big Ben*, *Pyramids*).
+4. **Supercars & Iconic Vehicles** — photorealistic front or 3/4 shots (supercars, F1 cars, motorcycles, planes).
+5. **Flags & National Symbols — Slot B (2nd Flag)** — second distinct country flag every day with the exact same flagpole + rich blue sky + soft clouds rule (template chosen randomly — may match or differ from Slot A).
 
 ### Batch 2 (Categories 6–10)
-6. **App Icons & Iconic Logos** — clean recognizable icons and logos (e.g., ChatGPT, Snapchat, gaming/tech symbols).
-7. **Sports (Athletes, Clubs & Trophies)** — merged category: random pick from athletes (*Ronaldo*, *Messi*, *LeBron James*), team crests/logos (*Chelsea*, *Knicks*, etc.), or iconic trophies across football, basketball, baseball, etc.
-8. **Animals & Wildlife** — balanced medium/full-subject wildlife shots with natural breathing room (lion, tiger, panda, eagle, shark, etc.).
-9. **Video Game Characters & Icons** — recognizable game characters and emblems (e.g., Free Fire, GTA CJ/Lucia, classic icons).
-10. **Space, Science & Iconic Tech** — cosmic scenes, planets, black holes, rockets, nebulae, and iconic retro/modern tech (added as #10 to complete the daily 10; swap anytime).
+6. **App Icons & Iconic Logos** — clean realistic icons and logos with **brand-accurate background colors** (e.g., YouTube on white/charcoal — never blue; Spotify on deep emerald/charcoal).
+7. **Sports (Trophies, Club Crests & Stadiums)** — photorealistic trophies, team crests/logos, stadiums, or gear across football, basketball, etc. **NO real human athlete portraits.**
+8. **Animals & Wildlife** — photorealistic medium/full-subject wildlife photographs with natural breathing room (lion, tiger, panda, eagle, shark, etc.).
+9. **Modern Popular Video Games** — **currently popular/active games only** (e.g., PUBG Mobile, Free Fire, Fortnite, Minecraft, Call of Duty Mobile, GTA, Roblox, Elden Ring) — realistic iconic gear/scenes or crisp game **app icons** (no forgotten retro games unless requested).
+10. **Space, Science & Iconic Tech** — photorealistic cosmic scenes, planets, black holes, rockets, nebulae, and iconic modern tech.
 
 ### Bonus Category #11 (Holiday Months Only)
 11. **Seasonal & Holiday Pictures** — **ignored on normal months.** Only included during holiday months/seasons (e.g., December, January New Year), when it may randomly rotate in alongside the core 10. Never use generic plain "fireworks" without a clear celebration theme.
@@ -127,5 +129,19 @@ Full research notes live in [`THUMBNAIL_STRATEGY.md`](./THUMBNAIL_STRATEGY.md). 
 - **Signature motion & look:** Alternate X/Y **slice-and-snap drops** with crisp hydraulic micro-bounces, subtle specular floor reflections, and a gentle vivid studio sweep matched to the artwork.
 - **Audio:** Pitched ASMR wooden/plastic **Rubik click → crisp ceramic snap → rapid cascade swoosh** synced to every power-of-2 split, landing in a resonant lock-in thud at the final reveal.
 - **Loop exit:** Fast magnetic reverse-collapse / re-stack back into the single hero Rubik's Cube so the loop starts clean on frame `0`.
+
+## Future Shorts Template Concept — 3D Relief / Sliced Half-Sculpture (Saved, Not Built Yet)
+
+> **Status:** Concept saved for future consideration. **Do not build yet.**
+
+### Core Concept
+- **Format & duration:** **Short (`9:16`, ~`18–22 seconds`)** so viewers get two crisp cube solves, kinetic build waves, and a slow low-angle depth reveal without losing retention.
+- **Best grid sweet spot:** **`6×6` or `8×8` of `3×3` Rubik's cubes (`36–64` cubes)** — universally recognizable `3×3` look, fast cloud renders, and large enough per cube that sliced 3D pieces read clearly while spinning (vs. heavy `5×5` cubie counts or tiny `10×10` cubes).
+- **Stage & lighting:** **No tray / no walls** — open **glossy reflective studio floor** so side profiles, raised 3D height, and crisp cast shadows read cleanly. Pair with **raking low-angle side key light** to carve dramatic shadows across the relief.
+- **Two feasible 3D depth modes:**
+  1. **Tier 1 — True Half-Sculpt Mode (objects & icons, or future `.glb` uploads):** Detailed procedural Three.js 3D object (e.g., strawberry with leaves/seeds, trophy, app icon, planet, waving flag) sliced cleanly in half (back discarded), divided along the cubie grid, and mounted to each moving cubie so real 3D chunks rotate and cast shadows.
+  2. **Tier 2 — 3D Bas-Relief Height Tiles (works on *any* image):** Convert any AI image into a true 3D height/depth relief so foreground features rise off each cubie surface while backgrounds stay recessed.
+- **Signature motion rhythm:** Early outer-cube solve teaser → fast cascading build waves → close-up hovering **center hero cube solve** showing raised 3D pieces locking flush → **dramatic low-angle orbit reveal** skimming above the reflective floor → clean seamless exit.
+
 
 

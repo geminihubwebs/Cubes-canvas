@@ -1,10 +1,15 @@
 import type { PlayableItem, ProjectSpec } from '../types/studio';
 import { getTemplateById } from '../templates';
-import { michaelJacksonProject } from './michael-jackson';
-import { greatWaveProject } from './great-wave';
-import { spotifyIconProject } from './spotify-icon';
-import { worldCupTrophyProject } from './world-cup-trophy';
-import { ironSpiderProject } from './iron-spider';
+import { godzillaProject } from './godzilla';
+import { ukFlagProject } from './uk-flag';
+import { tajMahalProject } from './taj-mahal';
+import { yellowLamborghiniProject } from './yellow-lamborghini';
+import { mexicoFlagProject } from './mexico-flag';
+import { youtubeIconProject } from './youtube-icon';
+import { championsLeagueProject } from './champions-league';
+import { africanLionProject } from './african-lion';
+import { pubgHelmetProject } from './pubg-helmet';
+import { planetSaturnProject } from './planet-saturn';
 
 /**
  * Standalone project registry.
@@ -12,11 +17,16 @@ import { ironSpiderProject } from './iron-spider';
  * See `PROJECT_WORKFLOW.md` for the full checklist.
  */
 export const PROJECTS: ProjectSpec[] = [
-  michaelJacksonProject,
-  greatWaveProject,
-  spotifyIconProject,
-  worldCupTrophyProject,
-  ironSpiderProject,
+  godzillaProject,
+  ukFlagProject,
+  tajMahalProject,
+  yellowLamborghiniProject,
+  mexicoFlagProject,
+  youtubeIconProject,
+  championsLeagueProject,
+  africanLionProject,
+  pubgHelmetProject,
+  planetSaturnProject,
 ];
 
 export function getProjectById(id: string): ProjectSpec | undefined {
